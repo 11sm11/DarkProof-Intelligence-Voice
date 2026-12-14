@@ -82,6 +82,13 @@ where the change is made.
 | `chat/ImageDetail.kt`, `chat/ImageShrink.kt`, `ui/ImageSettings.kt`, `ui/ChatScreen.kt`, `engine/Engine.kt` | Settings > Images: image-token cap (default 512, synced to the engine on every start) and photos shrunk/rotated before sending |
 | `server/main.cpp` | Android: the engine runs at lower CPU (nice 10) and I/O priority than the app's screen |
 | `ui/LargeModel.kt`, `ui/ChatScreen.kt`, `ui/ChatItems.kt` | "Very large model: please wait" note for a model many times the phone's memory; an empty thinking block is not drawn |
+| `examples/android/app/src/main/java/io/bigmoeonedge/app/voice/Voice.kt` | New: voice. Speech to text (SpeechRecognizer) and finished replies read aloud through SherpaTTS (`org.woheller69.ttsengine`) as the system TTS engine; off by default |
+| `ui/ChatScreen.kt` | Mic button + voice switch in the composer |
+| `examples/android/app/src/main/java/io/bigmoeonedge/app/MainActivity.kt` | Voice init/shutdown |
+| `examples/android/app/src/main/AndroidManifest.xml` | `RECORD_AUDIO` (asked at the first mic tap) + `<queries>` for SherpaTTS and the speech recognition service |
+| `examples/android/app/src/main/res/drawable/ic_mic.xml`, `ic_volume_up.xml`, `ic_volume_off.xml`, `ic_stop.xml` | New: the composer's voice icons |
+| `ui/VoiceSettings.kt`, `ui/SettingsScreen.kt`, `voice/Voice.kt`, `AndroidManifest.xml` | Settings > Input/Output Audio: SherpaTTS or Google Speech Services out, Android default or Whisper (on-device, `org.woheller69.whisper`) in; a privacy note |
+| `voice/Call.kt`, `voice/CallTurns.kt` (new), `voice/Voice.kt`, `ui/ChatScreen.kt`, `res/drawable/ic_call.xml`, `ic_call_end.xml` (new), `test/.../CallTurnsTest.kt` (new) | Hands-free call: handset beside the mic; beep, listen, beep, send, reply read aloud, again; three quiet turns, Stop or leaving the chat end it |
 
 ## Branches
 

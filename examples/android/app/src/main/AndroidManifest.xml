@@ -20,10 +20,24 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- DarkProof voice: the chat's microphone (ui/ChatScreen.kt, voice/Voice.kt), asked only when
+         the person first taps the microphone. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- No broad storage permission here: models arrive through the in-app URL downloader or
          the system file picker, both writing to the app-internal models dir (filesDir, a real
          filesystem where O_DIRECT works). The dev flavor overlay (src/dev/AndroidManifest.xml)
          adds all-files access to also read adb-pushed models in place. -->
+
+    <!-- DarkProof voice: package visibility (Android 11+) for the SherpaTTS engine that reads replies
+         aloud and for the phone's speech recognition service (Whisper's included). -->
+    <queries>
+        <package android:name="org.woheller69.ttsengine" />
+        <!-- DarkProof voice: Google's TTS engine, when picked in Settings > Input/Output Audio. -->
+        <package android:name="com.google.android.tts" />
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <!-- appCategory="game" is a performance decision, not a claim about what this app is. Vendor
          performance layers read it: on the OxygenOS test device it moves the app onto the boosted

@@ -60,6 +60,8 @@ import io.bigmoeonedge.app.ui.ModelsScreen
 import io.bigmoeonedge.app.ui.PlanScreen
 import io.bigmoeonedge.app.ui.SettingsScreen
 import io.bigmoeonedge.app.ui.rememberImeVisible
+// DarkProof voice: the chat's optional voice.
+import io.bigmoeonedge.app.voice.Voice
 
 /**
  * The app: four screens in the bar over the one engine (chat, machine, models, settings), plus metrics,
@@ -79,6 +81,8 @@ class MainActivity : ComponentActivity() {
             requestNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         Chat.init(this)
+        // DarkProof voice: follows the chat to read finished replies aloud (off by default).
+        Voice.init(this)
         Engine.start(this)
         setContent {
             val theme by AppPrefs.theme(this).collectAsStateWithLifecycle()
@@ -86,6 +90,12 @@ class MainActivity : ComponentActivity() {
                 Surface(color = MaterialTheme.colorScheme.background) { Root() }
             }
         }
+    }
+
+    // DarkProof voice: the recognizer and the TTS engine released with the Activity.
+    override fun onDestroy() {
+        Voice.shutdown()
+        super.onDestroy()
     }
 }
 

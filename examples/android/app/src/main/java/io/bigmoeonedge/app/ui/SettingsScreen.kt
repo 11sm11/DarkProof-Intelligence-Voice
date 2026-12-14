@@ -70,6 +70,7 @@ private const val SHARE_SECTION = " share"
 private const val LOOK_SECTION = " appearance"
 private const val TOOLS_SECTION = " tools" // DarkProof
 private const val IMAGES_SECTION = " images" // DarkProof
+private const val VOICE_SECTION = " voice" // DarkProof voice: Input/Output Audio
 private const val MINE_SECTION = " mine"
 private const val ADVANCED_SECTION = " advanced"
 private fun advancedCard(group: String) = " advanced:$group"
@@ -157,6 +158,9 @@ fun SettingsScreen(
             // DarkProof: how much of a photo the model reads (image tokens, and the size it is sent at).
             val imagesOpen = openCards[IMAGES_SECTION] == true
             ImagesSection(imagesOpen) { openCards = openCards + (IMAGES_SECTION to !imagesOpen) }
+            // DarkProof voice: which engines speak and hear, and what leaves the phone.
+            val voiceOpen = openCards[VOICE_SECTION] == true
+            VoiceSection(voiceOpen) { openCards = openCards + (VOICE_SECTION to !voiceOpen) }
             val lookOpen = openCards[LOOK_SECTION] == true
             FoldCard("Appearance", "", lookOpen, onToggle = { openCards = openCards + (LOOK_SECTION to !lookOpen) }) {
                 Appearance()

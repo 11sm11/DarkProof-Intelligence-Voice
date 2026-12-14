@@ -74,6 +74,14 @@ import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+// DarkProof voice: the microphone and the voice switch in the composer.
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import io.bigmoeonedge.app.voice.Voice
+// DarkProof voice: call mode.
+import io.bigmoeonedge.app.voice.Call
+import androidx.compose.ui.platform.LocalView
 
 /** Where the chat's error cards and an answer's figures lead: the other screens. */
 data class ChatNav(
@@ -504,6 +512,11 @@ private fun Composer() {
     val chat by Chat.state.collectAsStateWithLifecycle()
     val decision by Decisions.state.collectAsStateWithLifecycle()
     val engine by Engine.state.collectAsStateWithLifecycle()
+    // DarkProof voice: the switch for replies read aloud, and the microphone listening.
+    val voiceOn by Voice.enabled.collectAsStateWithLifecycle()
+    val listening by Voice.listening.collectAsStateWithLifecycle()
+    // DarkProof voice: a hands-free call is on.
+    val inCall by Call.active.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -514,6 +527,8 @@ private fun Composer() {
     // across a process death: a few photos are more than a saved state may hold.
     var images by remember { mutableStateOf(listOf<String>()) }
     var imageError by remember { mutableStateOf("") }
+    // DarkProof voice: why the microphone could not listen, under the image line.
+    var voiceError by remember { mutableStateOf("") }
     // Where the camera writes: kept across the camera activity, which may have this one killed meanwhile.
     var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -577,6 +592,75 @@ private fun Composer() {
         }
     }
 
+    // DarkProof voice: what was heard goes the Send button's way (the same Chat.send); a send not
+    // taken puts the words in the field, with the images, so nothing is lost. The typed prompt is left alone.
+    fun sendHeard(text: String) {
+        val attached = images
+        images = emptyList()
+        imageError = ""
+        Chat.send(text, attached) { ok ->
+            if (!ok) scope.launch {
+                prompt = text
+                images = attached
+                // DarkProof voice: a call ends when its words were not taken.
+                Call.hangUp()
+            }
+        }
+    }
+    fun listen() {
+        Voice.startListening(ctx, onText = { text -> sendHeard(text) }, onProblem = { voiceError = it })
+    }
+    // DarkProof voice: a call sends what it hears the same way.
+    fun startCall() {
+        Call.start(ctx, send = { sendHeard(it) }, problem = { voiceError = it })
+    }
+    // DarkProof voice: whether the permission asked was for a call (else for the microphone).
+    var callAsked by remember { mutableStateOf(false) }
+    // DarkProof voice: the microphone permission, asked the first time the microphone is tapped.
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) { if (callAsked) startCall() else listen() } else voiceError = "Microphone permission is required for voice input."
+        callAsked = false
+    }
+    // DarkProof voice: Whisper listens in its own pop-up; what it returns goes back to Voice.
+    val whisperPopup = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        Voice.whisperResult(r.resultCode, r.data)
+    }
+    DisposableEffect(whisperPopup) {
+        Voice.whisperLaunch = { whisperPopup.launch(it) }
+        onDispose { Voice.whisperLaunch = null }
+    }
+    // DarkProof voice: the microphone: stop while listening, else listen (asking for the permission first).
+    fun mic() {
+        voiceError = ""
+        if (listening) {
+            Voice.stopListening()
+        } else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            askMic.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            listen()
+        }
+    }
+    // DarkProof voice: the handset: hang up during a call, else start one (asking for the permission first).
+    fun call() {
+        voiceError = ""
+        if (inCall) {
+            Call.hangUp()
+        } else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            callAsked = true
+            askMic.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            startCall()
+        }
+    }
+    // DarkProof voice: leaving the screen stops listening, and ends a call.
+    DisposableEffect(Unit) { onDispose { Call.hangUp(); Voice.stopListening() } }
+    // DarkProof voice: the screen stays on for the length of a call.
+    val view = LocalView.current
+    DisposableEffect(inCall) {
+        view.keepScreenOn = inCall
+        onDispose { view.keepScreenOn = false }
+    }
+
     // A sheet with a field's edge: where the next message is written.
     Surface(
         color = tokens.surface, shape = SheetCorner, border = BorderStroke(1.dp, tokens.lineStrong),
@@ -613,6 +697,10 @@ private fun Composer() {
             }
             if (imageError.isNotEmpty()) {
                 Text(imageError, color = tokens.err, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 6.dp))
+            }
+            // DarkProof voice: why the microphone could not listen.
+            if (voiceError.isNotEmpty()) {
+                Text(voiceError, color = tokens.err, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 6.dp))
             }
             var more by remember { mutableStateOf(false) }
             // Whether an image can go: the loaded model reads them (GET /api/info, model.vision).
@@ -676,9 +764,41 @@ private fun Composer() {
                         }
                     }
                 }
+                // DarkProof voice: replies read aloud, on or off (off by default).
+                IconButton(onClick = { Voice.setEnabled(ctx, !voiceOn) }) {
+                    Icon(
+                        painterResource(if (voiceOn) R.drawable.ic_volume_up else R.drawable.ic_volume_off),
+                        contentDescription = if (voiceOn) "Voice replies on" else "Voice replies off",
+                        tint = if (voiceOn) tokens.text else tokens.muted,
+                    )
+                }
                 Spacer(Modifier.weight(1f))
+                // DarkProof voice: the handset, usable when Send would be; during a call, hang up.
+                if (inCall) {
+                    FilledIconButton(onClick = { call() }, colors = primaryIconButtonColors()) {
+                        Icon(painterResource(R.drawable.ic_call_end), contentDescription = "Hang up")
+                    }
+                } else {
+                    IconButton(
+                        onClick = { call() },
+                        enabled = engine.serverUp && !chat.sending && !chat.running && decision?.running != true && !choose,
+                    ) { Icon(painterResource(R.drawable.ic_call), contentDescription = "Start a voice call") }
+                }
+                // DarkProof voice: the microphone, usable when Send would be; while listening, a stop to cancel.
+                // During a call the call has the microphone.
+                if (listening && !inCall) {
+                    FilledIconButton(onClick = { mic() }, colors = primaryIconButtonColors()) {
+                        Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop listening")
+                    }
+                } else {
+                    IconButton(
+                        onClick = { mic() },
+                        enabled = !inCall && engine.serverUp && !chat.sending && !chat.running && decision?.running != true && !choose,
+                    ) { Icon(painterResource(R.drawable.ic_mic), contentDescription = "Speak") }
+                }
                 if (chat.running) {
-                    FilledTonalButton(onClick = { Chat.stop() }, shape = Corner, contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Stop") }
+                    // DarkProof voice: Stop also silences the voice, and the cut-off reply is not read.
+                    FilledTonalButton(onClick = { Voice.onUserStopped(); Chat.stop() }, shape = Corner, contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Stop") }
                 } else {
                     val options = if (choose) Decide.parseOptions(optionsText) else emptyList()
                     FilledIconButton(
