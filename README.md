@@ -37,6 +37,31 @@ the phone alone.
 > plain chat into an **agent with tools**. All credit for the engine goes to the BigMoeOnEdge
 > project; its original README is kept at [docs/README-BigMoeOnEdge.md](docs/README-BigMoeOnEdge.md).
 
+## 🎙️ Voice edition (this fork)
+
+This fork adds voice to DarkProof: talk to the AI and hear it answer, all from the chat screen.
+
+<p align="center">
+  <a href="https://github.com/11sm11/DarkProof-Intelligence-Voice/releases/download/v1.0.0-beta.7-voice/app-dev-debug.apk"><img src="https://img.shields.io/badge/Download-Voice%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" height="44" alt="Download the Voice APK"></a>
+  <br>
+  <sub>Pre-release · v1.0.0-beta.7-voice · <a href="https://github.com/11sm11/DarkProof-Intelligence-Voice/releases">release notes</a></sub>
+</p>
+
+- **Read-aloud replies.** Tap the speaker to hear any answer spoken.
+- **Mic input.** Tap the mic and speak your question instead of typing it.
+- **Hands-free call mode.** Tap the handset next to the mic to take turns with the AI. A short beep
+  tells you when it's your turn to talk, and another tells you it heard you, so you never talk over
+  each other. The chat text still shows as usual, so you can read along.
+- **Choose your engines.** In Settings, under *Input/Output Audio*, pick SherpaTTS or Google Speech
+  for the voice, and Android's default recognizer or Whisper for the mic.
+- **Fully private if you want it.** Google's engines may send your voice to Google. Pick
+  [SherpaTTS](https://github.com/woheller69/ttsEngine) for output and
+  [Whisper](https://github.com/woheller69/whisperIME) for input, and your voice never leaves the phone.
+
+This APK is a debug build, so Android will warn that it comes from an unknown source when you install it.
+To build it yourself, fork this repo, enable Actions, and run the **ci** workflow; the APK appears
+under the run's Artifacts. Details of the changes are in [DARKPROOF.md](DARKPROOF.md).
+
 ## Offline demo: three emergency questions in airplane mode
 
 <p align="center">
