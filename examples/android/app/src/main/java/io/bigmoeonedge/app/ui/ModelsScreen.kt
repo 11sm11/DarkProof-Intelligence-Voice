@@ -475,7 +475,7 @@ private fun ModelRow(
             // DarkProof: a model on the phone whose catalog entry has a vision projector it lacks
             // (downloaded before the entry listed one): fetch just that file; the next load reads images.
             visionFileMissing(r)?.let { vf ->
-                TextButton(shape = Corner, onClick = { onDownload(e!!) }) { Text("Add image reading (${gbLabel(vf.bytes)})") }
+                TextButton(shape = Corner, onClick = { onDownload(e!!) }) { Text("Add image reading (${formatBytes(vf.bytes)})") }
             }
             if (e != null && e.added && r.state != RowState.DOWNLOADING) {
                 TextButton(shape = Corner, onClick = { onForget(e) }) { Text("Forget") }
