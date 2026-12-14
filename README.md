@@ -26,9 +26,9 @@ searches the web and calls its tools; offline, the model and everything it knows
 the phone alone.
 
 <p align="center">
-  <a href="https://github.com/actudoran8-source/DarkProof-Intelligence/releases/latest/download/DarkProof-Intelligence.apk"><img src="https://img.shields.io/badge/Download-latest%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" height="44" alt="Download latest APK"></a>
+  <a href="https://github.com/11sm11/DarkProof-Intelligence-Voice/releases/download/v1.0.0-beta.7-voice/app-dev-debug.apk"><img src="https://img.shields.io/badge/Download-latest%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" height="44" alt="Download latest APK"></a>
   <br>
-  <sub>Android 10+ · arm64 · about 40 MB · <a href="https://github.com/actudoran8-source/DarkProof-Intelligence/releases/latest">release notes</a></sub>
+  <sub>Android 10+ · arm64 · <a href="https://github.com/11sm11/DarkProof-Intelligence-Voice/releases/tag/v1.0.0-beta.7-voice">release notes</a></sub>
 </p>
 
 > **DarkProof Intelligence is a fork of [BigMoeOnEdge](https://github.com/Helldez/BigMoeOnEdge)**
@@ -44,7 +44,7 @@ This fork adds voice to DarkProof: talk to the AI and hear it answer, all from t
 <p align="center">
   <a href="https://github.com/11sm11/DarkProof-Intelligence-Voice/releases/download/v1.0.0-beta.7-voice/app-dev-debug.apk"><img src="https://img.shields.io/badge/Download-Voice%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" height="44" alt="Download the Voice APK"></a>
   <br>
-  <sub>Pre-release · v1.0.0-beta.7-voice · <a href="https://github.com/11sm11/DarkProof-Intelligence-Voice/releases">release notes</a></sub>
+  <sub>Pre-release · v1.0.0-beta.7-voice · <a href="https://github.com/11sm11/DarkProof-Intelligence-Voice/releases/tag/v1.0.0-beta.7-voice">release notes</a></sub>
 </p>
 
 - **Read-aloud replies.** Tap the speaker to hear any answer spoken.
@@ -220,16 +220,16 @@ Every one of those calls appears as a card in the chat that you can open.
 
 > DarkProof is in **beta** and not on Google Play yet (closed testing comes first).
 
-**Download:** get [`DarkProof-Intelligence.apk`](https://github.com/actudoran8-source/DarkProof-Intelligence/releases/latest/download/DarkProof-Intelligence.apk)
-from the [latest release](https://github.com/actudoran8-source/DarkProof-Intelligence/releases/latest),
+**Download:** get [`app-dev-debug.apk`](https://github.com/11sm11/DarkProof-Intelligence-Voice/releases/download/v1.0.0-beta.7-voice/app-dev-debug.apk)
+from the [latest release](https://github.com/11sm11/DarkProof-Intelligence-Voice/releases/tag/v1.0.0-beta.7-voice),
 open it on the phone and allow installing from your browser or file manager when Android asks.
 Later releases install over it and keep your models and chats.
 
 **Or build from source** (Windows, Android Studio's JDK and NDK 27):
 
 ```powershell
-git clone --recursive -b darkproof/main https://github.com/actudoran8-source/DarkProof-Intelligence.git
-cd DarkProof-Intelligence
+git clone --recursive -b darkproof/main https://github.com/11sm11/DarkProof-Intelligence-Voice.git
+cd DarkProof-Intelligence-Voice
 scripts/build-android.ps1                 # native engine, 16 KB-aligned
 cd examples/android
 ./gradlew assembleDevDebug                # app-dev-debug.apk → adb install -r
