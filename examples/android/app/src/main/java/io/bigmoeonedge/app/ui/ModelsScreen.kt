@@ -4,8 +4,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.background
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,8 +37,7 @@ import io.bigmoeonedge.app.data.LibraryRow
 import io.bigmoeonedge.app.data.ModelDownloader
 import io.bigmoeonedge.app.data.ModelManager
 import io.bigmoeonedge.app.data.RowState
-import io.bigmoeonedge.app.data.SafImport
-import io.bigmoeonedge.app.data.gbLabel
+import io.bigmoeonedge.app.data.formatBytes
 import io.bigmoeonedge.app.data.libraryRows
 import io.bigmoeonedge.app.data.resumeLabel
 import io.bigmoeonedge.app.data.visionFileMissing
@@ -78,8 +75,6 @@ fun ModelsScreen(modifier: Modifier = Modifier, onOpenChat: () -> Unit = {}) {
     var failed by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var refreshKey by remember { mutableStateOf(0) }
     var deleteTarget by remember { mutableStateOf<DeleteTarget?>(null) }
-    var importStatus by remember { mutableStateOf<String?>(null) }
-    var importFrac by remember { mutableStateOf(-1f) }
     var otherOpen by rememberSaveable { mutableStateOf(false) }
     var whereOpen by rememberSaveable { mutableStateOf(false) }
     // The entry the person just started: its row is scrolled to, now and again when it lands.
@@ -102,17 +97,7 @@ fun ModelsScreen(modifier: Modifier = Modifier, onOpenChat: () -> Unit = {}) {
             }
         }
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        importStatus = "Importing…"
-        importFrac = -1f
-        scope.launch {
-            SafImport.importGguf(context, uri) { copied, total ->
-                importFrac = if (total > 0) (copied.toFloat() / total).coerceIn(0f, 1f) else -1f
-            }.onSuccess { importStatus = null; refreshKey++ }
-                .onFailure { importStatus = null; say(it.message ?: "import failed") }
-        }
-    }
+    val import = rememberGgufImport(onFailed = { say(it) }) { refreshKey++ }
 
     /** Start an entry's download, the app's own transfer; a refusal (no space) is thrown to the caller. */
     suspend fun startEntry(e: CatalogEntry) {
@@ -283,7 +268,7 @@ fun ModelsScreen(modifier: Modifier = Modifier, onOpenChat: () -> Unit = {}) {
                     }
                     Text("Or a direct link to a gguf", fontWeight = FontWeight.Medium, fontSize = 14.sp)
                     LinkImport(onAdded = { e -> startEntry(e) })
-                    OutlinedButton(shape = Corner, onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Or pick a gguf on the phone") }
+                    OutlinedButton(shape = Corner, onClick = { import.pick() }, modifier = Modifier.fillMaxWidth()) { Text("Or pick a gguf on the phone") }
                 }
                 else -> {
                     // Any model on the site, first: the list below is what this phone is offered, never all there is.
@@ -313,15 +298,11 @@ fun ModelsScreen(modifier: Modifier = Modifier, onOpenChat: () -> Unit = {}) {
                     if (otherOpen) {
                         Hint("A direct link to a gguf, or a file already on the phone.")
                         LinkImport(onAdded = { e -> startEntry(e) })
-                        OutlinedButton(shape = Corner, onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Pick a file") }
+                        OutlinedButton(shape = Corner, onClick = { import.pick() }, modifier = Modifier.fillMaxWidth()) { Text("Pick a file") }
                     }
                 }
             }
-            importStatus?.let { st ->
-                Text(st, fontSize = 12.sp)
-                if (importFrac >= 0f) LinearProgressIndicator(progress = { importFrac }, modifier = Modifier.fillMaxWidth())
-                else LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
+            ImportProgress(import)
 
             models?.let { m ->
                 Text(
@@ -351,7 +332,7 @@ fun ModelsScreen(modifier: Modifier = Modifier, onOpenChat: () -> Unit = {}) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (isLoaded) Text("This model is loaded. Unload it first.", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
-                    t.files.forEach { f -> Text("${f.name}, ${gbLabel(f.length())}", fontSize = 12.sp) }
+                    t.files.forEach { f -> Text("${f.name}, ${formatBytes(f.length())}", fontSize = 12.sp) }
                 }
             },
             confirmButton = {
@@ -450,7 +431,7 @@ private fun ModelRow(
         Text(
             listOfNotNull(
                 e?.quant?.ifEmpty { null },
-                gbLabel(size),
+                formatBytes(size),
                 m?.arch?.ifEmpty { null },
                 // How it runs is the header's to say: nothing while shards are missing or it is unread.
                 m?.takeIf { it.complete && it.arch.isNotEmpty() }?.let { if (it.streamable) "streams" else "not a MoE this build streams" },
@@ -547,7 +528,7 @@ private fun CompanionRow(m: LocalModel, onDelete: (() -> Unit)?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(m.name, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Hint(listOfNotNull(FileRole.label(m.role), gbLabel(m.bytes), m.arch.ifEmpty { null }, m.folder.ifEmpty { null }?.let { "in $it" }).joinToString(", "))
+            Hint(listOfNotNull(FileRole.label(m.role), formatBytes(m.bytes), m.arch.ifEmpty { null }, m.folder.ifEmpty { null }?.let { "in $it" }).joinToString(", "))
         }
         if (onDelete != null) TextButton(shape = Corner, onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
     }
