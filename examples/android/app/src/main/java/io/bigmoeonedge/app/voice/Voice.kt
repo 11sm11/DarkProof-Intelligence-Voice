@@ -72,8 +72,11 @@ object Voice {
     private const val KEY_BT_ASKED = "bt_asked"
     /** How long an older phone (below Android 12) waits for the headset's hands-free link before using the phone's mic. */
     private const val SCO_TIMEOUT_MS = 3000L
-    /** After the headset is chosen as the input, before listening starts: the link takes a moment to carry audio. */
-    private const val BT_ROUTE_SETTLE_MS = 400L
+    /**
+     * DarkProof voice: how long the recognizer waits in silence, after speech, before it ends the listen (10 s).
+     * Sent as EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS; a recognizer service may ignore it.
+     */
+    private const val SILENCE_COMPLETE_MS = 10_000L
     /** How long a finished reply waits before it is read: a tool round starts again within it. */
     private const val SETTLE_MS = 400L
     // DarkProof voice: after the last recognizer is destroyed (and the beep and the reply have ended), before a new one listens.
@@ -104,8 +107,8 @@ object Voice {
     /** [STT_ANDROID] unless the person picked [STT_WHISPER]. */
     val sttEngine: StateFlow<String> = _sttEngine.asStateFlow()
 
-    private val _streamOutput = MutableStateFlow(false)
-    /** DarkProof voice: read a reply aloud while it is still being written (sentence by sentence). Default off. */
+    private val _streamOutput = MutableStateFlow(true)
+    /** DarkProof voice: read a reply aloud while it is still being written (sentence by sentence). Default on. */
     val streamOutput: StateFlow<Boolean> = _streamOutput.asStateFlow()
 
     private val _btMic = MutableStateFlow(true)
@@ -332,9 +335,9 @@ object Voice {
     }.getOrDefault(false)
 
     /**
-     * Makes a connected Bluetooth headset the microphone, and returns once it can carry audio. Anything
-     * that goes wrong (no headset, no permission, refused, too slow) leaves the phone's microphone, as
-     * before; it never throws and never waits long.
+     * Makes a connected Bluetooth headset the microphone, and returns at once, without waiting for the
+     * link, so listening starts with the beep. Anything that goes wrong (no headset, no permission,
+     * refused, too slow) leaves the phone's microphone, as before; it never throws and never waits.
      */
     @Suppress("DEPRECATION")
     private suspend fun routeBluetooth(ctx: Context) {
@@ -350,7 +353,6 @@ object Voice {
                 am.mode = AudioManager.MODE_IN_COMMUNICATION
                 btActive = true
                 if (!am.setCommunicationDevice(device)) { releaseBluetooth(); return }
-                delay(BT_ROUTE_SETTLE_MS)
             } else {
                 val linked = CompletableDeferred<Boolean>()
                 val rx = object : BroadcastReceiver() {
@@ -365,9 +367,17 @@ object Voice {
                     btActive = true
                     am.startBluetoothSco()
                     am.isBluetoothScoOn = true
-                    if (withTimeoutOrNull(SCO_TIMEOUT_MS) { linked.await() } != true && token == btToken) releaseBluetooth()
-                } finally {
+                } catch (e: Throwable) {
                     runCatching { app.unregisterReceiver(rx) }
+                    throw e
+                }
+                // Not awaited: listening starts now. A background watcher gives up on a link that never comes.
+                scope.launch {
+                    try {
+                        if (withTimeoutOrNull(SCO_TIMEOUT_MS) { linked.await() } != true && token == btToken) releaseBluetooth()
+                    } finally {
+                        runCatching { app.unregisterReceiver(rx) }
+                    }
                 }
             }
         } catch (e: CancellationException) {
@@ -400,7 +410,7 @@ object Voice {
         val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         _ttsEngine.value = p.getString(KEY_TTS, SHERPA_ENGINE).takeIf { it == GOOGLE_TTS } ?: SHERPA_ENGINE
         _sttEngine.value = p.getString(KEY_STT, STT_ANDROID).takeIf { it == STT_WHISPER } ?: STT_ANDROID
-        _streamOutput.value = p.getBoolean(KEY_STREAM, false)
+        _streamOutput.value = p.getBoolean(KEY_STREAM, true)
         _btMic.value = p.getBoolean(KEY_BT, true)
     }
 
@@ -592,6 +602,7 @@ object Voice {
                 .setComponent(ComponentName(WHISPER_PACKAGE, WHISPER_ACTIVITY))
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag())
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, SILENCE_COMPLETE_MS)
             _listening.value = true
             fun open() {
                 try {
@@ -712,6 +723,7 @@ object Voice {
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag())
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, SILENCE_COMPLETE_MS)
             // A hint: the phone's on-device recognizer where it has one.
             .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         _listening.value = true
