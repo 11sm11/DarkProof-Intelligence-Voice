@@ -651,9 +651,22 @@ private fun Composer() {
     }
     // DarkProof voice: whether the permission asked was for a call (else for the microphone).
     var callAsked by remember { mutableStateOf(false) }
+    // DarkProof voice: the Bluetooth permission (Android 12+) for a headset's microphone, asked once after the microphone's; denied, the phone's mic is used.
+    var btForCall by remember { mutableStateOf(false) }
+    val askBt = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        if (btForCall) startCall() else listen()
+        btForCall = false
+    }
+    fun proceed(call: Boolean) {
+        if (Voice.needsBtPermission(ctx)) {
+            Voice.markBtAsked(ctx)
+            btForCall = call
+            askBt.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        } else if (call) startCall() else listen()
+    }
     // DarkProof voice: the microphone permission, asked the first time the microphone is tapped.
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) { if (callAsked) startCall() else listen() } else voiceError = "Microphone permission is required for voice input."
+        if (granted) proceed(callAsked) else voiceError = "Microphone permission is required for voice input."
         callAsked = false
     }
     // DarkProof voice: Whisper listens in its own pop-up; what it returns goes back to Voice.
@@ -672,7 +685,7 @@ private fun Composer() {
         } else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             askMic.launch(Manifest.permission.RECORD_AUDIO)
         } else {
-            listen()
+            proceed(false)
         }
     }
     // DarkProof voice: the handset: hang up during a call, else start one (asking for the permission first).
@@ -684,7 +697,7 @@ private fun Composer() {
             callAsked = true
             askMic.launch(Manifest.permission.RECORD_AUDIO)
         } else {
-            startCall()
+            proceed(true)
         }
     }
     // DarkProof voice: leaving the screen stops listening, and ends a call.

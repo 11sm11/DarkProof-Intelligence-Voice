@@ -34,6 +34,7 @@ fun VoiceSection(open: Boolean, onToggle: () -> Unit) {
     val tts by Voice.ttsEngine.collectAsStateWithLifecycle()
     val stt by Voice.sttEngine.collectAsStateWithLifecycle()
     val stream by Voice.streamOutput.collectAsStateWithLifecycle()
+    val btMic by Voice.btMic.collectAsStateWithLifecycle()
     BmoeCard(padding = 12.dp) {
         Column(Modifier.fillMaxWidth().clickable(onClick = onToggle)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -67,6 +68,11 @@ fun VoiceSection(open: Boolean, onToggle: () -> Unit) {
         VoiceChoice("Whisper", "On this phone, through the Whisper app (F-Droid). Fetches its model once, then works offline.", stt == Voice.STT_WHISPER) {
             Voice.setSttEngine(ctx, Voice.STT_WHISPER)
         }
+        SwitchRow(
+            "Use Bluetooth headset mic",
+            "Listen through a connected Bluetooth headset's microphone. With none connected, the phone's microphone is used.",
+            btMic,
+        ) { Voice.setBtMic(ctx, it) }
         Hint(VOICE_PRIVACY)
     }
 }

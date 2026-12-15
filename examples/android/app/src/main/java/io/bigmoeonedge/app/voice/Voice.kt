@@ -2,11 +2,18 @@ package io.bigmoeonedge.app.voice
 
 import android.Manifest
 import android.app.Activity
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionService
@@ -19,6 +26,8 @@ import android.widget.Toast
 import io.bigmoeonedge.app.chat.Chat
 import io.bigmoeonedge.app.chat.ChatItem
 import io.bigmoeonedge.app.chat.ChatUi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,6 +38,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
 /**
@@ -57,6 +67,13 @@ object Voice {
     private const val KEY_TTS = "tts_engine"
     private const val KEY_STT = "stt_engine"
     private const val KEY_STREAM = "stream_output"
+    // DarkProof voice: the Bluetooth headset's microphone for speech input (default on), and whether its permission was asked once.
+    private const val KEY_BT = "bt_mic"
+    private const val KEY_BT_ASKED = "bt_asked"
+    /** How long an older phone (below Android 12) waits for the headset's hands-free link before using the phone's mic. */
+    private const val SCO_TIMEOUT_MS = 3000L
+    /** After the headset is chosen as the input, before listening starts: the link takes a moment to carry audio. */
+    private const val BT_ROUTE_SETTLE_MS = 400L
     /** How long a finished reply waits before it is read: a tool round starts again within it. */
     private const val SETTLE_MS = 400L
     // DarkProof voice: after the last recognizer is destroyed (and the beep and the reply have ended), before a new one listens.
@@ -90,6 +107,10 @@ object Voice {
     private val _streamOutput = MutableStateFlow(false)
     /** DarkProof voice: read a reply aloud while it is still being written (sentence by sentence). Default off. */
     val streamOutput: StateFlow<Boolean> = _streamOutput.asStateFlow()
+
+    private val _btMic = MutableStateFlow(true)
+    /** DarkProof voice: listen through a connected Bluetooth headset's microphone, else the phone's. Default on. */
+    val btMic: StateFlow<Boolean> = _btMic.asStateFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var appCtx: Context? = null
@@ -264,11 +285,123 @@ object Voice {
         _streamOutput.value = on
     }
 
+    /** DarkProof voice: the Bluetooth headset mic switch, persisted; off lets go of the headset at once. */
+    fun setBtMic(ctx: Context, on: Boolean) {
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_BT, on).apply()
+        _btMic.value = on
+        if (!on) releaseBluetooth()
+    }
+
+    /** DarkProof voice: Android 12+ needs the Bluetooth permission before the headset can be used; true while it is still worth asking (once). */
+    fun needsBtPermission(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return p.getBoolean(KEY_BT, true) && !btPermitted(ctx) && !p.getBoolean(KEY_BT_ASKED, false)
+    }
+
+    /** The Bluetooth permission has been asked: not asked again. */
+    fun markBtAsked(ctx: Context) {
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_BT_ASKED, true).apply()
+    }
+
+    private fun btPermitted(ctx: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+    // DarkProof voice: Bluetooth headset mic. What is held while listening, so it can be let go of.
+    private var btActive = false
+    private var btToken = 0
+    private var btSavedMode = AudioManager.MODE_NORMAL
+    private var btAudio: AudioManager? = null
+
+    private fun headsetInput(am: AudioManager): AudioDeviceInfo? =
+        am.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+
+    /** A headset's microphone can be used now: the switch is on, the permission given, a headset connected, and no call going. */
+    private fun btWanted(ctx: Context): Boolean = runCatching {
+        if (!_btMic.value || !btPermitted(ctx)) return@runCatching false
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return@runCatching false
+        if (am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION) return@runCatching false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            headsetInput(am) != null
+        } else {
+            val adapter = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+            am.isBluetoothScoAvailableOffCall && adapter != null &&
+                adapter.getProfileConnectionState(BluetoothProfile.HEADSET) == BluetoothProfile.STATE_CONNECTED
+        }
+    }.getOrDefault(false)
+
+    /**
+     * Makes a connected Bluetooth headset the microphone, and returns once it can carry audio. Anything
+     * that goes wrong (no headset, no permission, refused, too slow) leaves the phone's microphone, as
+     * before; it never throws and never waits long.
+     */
+    @Suppress("DEPRECATION")
+    private suspend fun routeBluetooth(ctx: Context) {
+        if (!btWanted(ctx)) return
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        releaseBluetooth()
+        val token = ++btToken
+        try {
+            btAudio = am
+            btSavedMode = am.mode
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val device = headsetInput(am) ?: return
+                am.mode = AudioManager.MODE_IN_COMMUNICATION
+                btActive = true
+                if (!am.setCommunicationDevice(device)) { releaseBluetooth(); return }
+                delay(BT_ROUTE_SETTLE_MS)
+            } else {
+                val linked = CompletableDeferred<Boolean>()
+                val rx = object : BroadcastReceiver() {
+                    override fun onReceive(c: Context?, i: Intent?) {
+                        if (i?.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1) == AudioManager.SCO_AUDIO_STATE_CONNECTED) linked.complete(true)
+                    }
+                }
+                val app = ctx.applicationContext
+                app.registerReceiver(rx, IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED))
+                try {
+                    am.mode = AudioManager.MODE_IN_COMMUNICATION
+                    btActive = true
+                    am.startBluetoothSco()
+                    am.isBluetoothScoOn = true
+                    if (withTimeoutOrNull(SCO_TIMEOUT_MS) { linked.await() } != true && token == btToken) releaseBluetooth()
+                } finally {
+                    runCatching { app.unregisterReceiver(rx) }
+                }
+            }
+        } catch (e: CancellationException) {
+            if (token == btToken) releaseBluetooth()
+            throw e
+        } catch (e: Throwable) {
+            if (token == btToken) releaseBluetooth()
+        }
+    }
+
+    /** Lets go of the headset microphone and puts the audio mode back, so replies are not left in call quality. Safe to call any time. */
+    @Suppress("DEPRECATION")
+    private fun releaseBluetooth() {
+        btToken++
+        if (!btActive) return
+        btActive = false
+        val am = btAudio ?: return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                am.clearCommunicationDevice()
+            } else {
+                am.isBluetoothScoOn = false
+                am.stopBluetoothSco()
+            }
+        }
+        runCatching { am.mode = btSavedMode }
+    }
+
     private fun loadEngines(app: Context) {
         val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         _ttsEngine.value = p.getString(KEY_TTS, SHERPA_ENGINE).takeIf { it == GOOGLE_TTS } ?: SHERPA_ENGINE
         _sttEngine.value = p.getString(KEY_STT, STT_ANDROID).takeIf { it == STT_WHISPER } ?: STT_ANDROID
         _streamOutput.value = p.getBoolean(KEY_STREAM, false)
+        _btMic.value = p.getBoolean(KEY_BT, true)
     }
 
     /** The reply's voice: persisted; the engine is started again with the new one (a missing one is said now). */
@@ -460,13 +593,26 @@ object Voice {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag())
             _listening.value = true
-            try {
-                launch(intent)
-            } catch (e: ActivityNotFoundException) {
-                popup = null
-                _listening.value = false
-                Toast.makeText(ctx, "Whisper is not installed. Get it from F-Droid (org.woheller69.whisper) and open it once to fetch its model.", Toast.LENGTH_LONG).show()
-                onProblem("Whisper is not installed.")
+            fun open() {
+                try {
+                    launch(intent)
+                } catch (e: ActivityNotFoundException) {
+                    popup = null
+                    releaseBluetooth()
+                    _listening.value = false
+                    Toast.makeText(ctx, "Whisper is not installed. Get it from F-Droid (org.woheller69.whisper) and open it once to fetch its model.", Toast.LENGTH_LONG).show()
+                    onProblem("Whisper is not installed.")
+                }
+            }
+            // DarkProof voice: a connected Bluetooth headset's mic first (a short wait); else the pop-up opens at once, as before.
+            if (btWanted(ctx)) {
+                listenJob = scope.launch {
+                    routeBluetooth(ctx)
+                    if (session != listenSession || cancelled) return@launch
+                    open()
+                }
+            } else {
+                open()
             }
             return
         }
@@ -479,6 +625,9 @@ object Voice {
         _listening.value = true
         listenJob = scope.launch {
             delay(RECOGNIZER_SETTLE_MS)
+            if (session != listenSession || cancelled) return@launch
+            // DarkProof voice: a connected Bluetooth headset's mic first; nothing changes when there is none.
+            routeBluetooth(ctx)
             if (session != listenSession || cancelled) return@launch
             startRecognizer(ctx, session, whisper, whisperService, onText, onProblem, onNothing, onTransient)
         }
@@ -498,6 +647,7 @@ object Voice {
     fun whisperResult(code: Int, data: Intent?) {
         val p = popup ?: return
         popup = null
+        releaseBluetooth()
         if (p.session != listenSession || cancelled) return
         _listening.value = false
         val text = if (code == Activity.RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
@@ -604,6 +754,8 @@ object Voice {
             runCatching { it.destroy() }
         }
         recognizer = null
+        // DarkProof voice: the listen is over: the headset microphone is let go of and the audio mode restored.
+        releaseBluetooth()
     }
 
     /** The Activity is going: recognizer and engine released, the chat no longer followed. A later [init] starts again. */

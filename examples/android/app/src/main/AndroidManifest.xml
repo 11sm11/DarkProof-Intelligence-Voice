@@ -23,6 +23,10 @@
     <!-- DarkProof voice: the chat's microphone (ui/ChatScreen.kt, voice/Voice.kt), asked only when
          the person first taps the microphone. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- DarkProof voice: a Bluetooth headset's microphone for speech input (voice/Voice.kt). Android 12+ asks for
+         BLUETOOTH_CONNECT when the microphone is first used; older phones need BLUETOOTH. Denied: the phone's mic is used. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <!-- No broad storage permission here: models arrive through the in-app URL downloader or
          the system file picker, both writing to the app-internal models dir (filesDir, a real
          filesystem where O_DIRECT works). The dev flavor overlay (src/dev/AndroidManifest.xml)
