@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,7 +57,7 @@ import io.bigmoeonedge.app.chat.ImageShrink
 import io.bigmoeonedge.app.chat.ItemReducer
 import io.bigmoeonedge.app.chat.ConversationStatus
 import io.bigmoeonedge.app.chat.Prefill
-import io.bigmoeonedge.app.chat.Words
+import io.bigmoeonedge.app.text.Words
 import io.bigmoeonedge.app.engine.ApiException
 import io.bigmoeonedge.app.engine.Decide
 import io.bigmoeonedge.app.engine.Decisions
@@ -123,18 +124,48 @@ fun ChatScreen(modifier: Modifier = Modifier, nav: ChatNav) {
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("New chat")
+                        Text(Words.t("conversation.new"))
                     }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = tokens.shellHi)
                 Text(
-                    "Conversations", style = MaterialTheme.typography.titleSmall, color = tokens.onShellMuted,
+                    Words.t("conversation.list"), style = MaterialTheme.typography.titleSmall, color = tokens.onShellMuted,
                     modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp),
                 )
                 val stamp = remember { SimpleDateFormat("d MMM HH:mm", Locale.getDefault()) }
+                // A filter on the titles, as the web sidebar's search: only what is listed, nothing fetched.
+                var query by rememberSaveable { mutableStateOf("") }
+                val listed = remember(chat.conversations, query) {
+                    val q = query.trim()
+                    if (q.isEmpty()) chat.conversations else chat.conversations.filter { it.title.contains(q, ignoreCase = true) }
+                }
+                if (chat.conversations.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = query, onValueChange = { query = it }, singleLine = true,
+                        placeholder = { Text(Words.t("conversation.search")) },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = Words.t("action.close")) } },
+                        shape = Corner,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = tokens.onShell, unfocusedTextColor = tokens.onShell,
+                            focusedBorderColor = tokens.onShellMuted, unfocusedBorderColor = tokens.shellHi,
+                            focusedPlaceholderColor = tokens.onShellMuted, unfocusedPlaceholderColor = tokens.onShellMuted,
+                            focusedLeadingIconColor = tokens.onShellMuted, unfocusedLeadingIconColor = tokens.onShellMuted,
+                            focusedTrailingIconColor = tokens.onShellMuted, unfocusedTrailingIconColor = tokens.onShellMuted,
+                            cursorColor = tokens.onShell,
+                        ),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+                if (chat.conversations.isNotEmpty() && listed.isEmpty()) {
+                    Text(
+                        Words.t("conversation.noMatch"), style = MaterialTheme.typography.bodySmall, color = tokens.onShellMuted,
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
+                    )
+                }
                 if (chat.conversations.isEmpty()) {
                     Text(
-                        "None yet. What you send starts one, kept by the engine on this phone.",
+                        Words.t("conversation.none"),
                         style = MaterialTheme.typography.bodySmall, color = tokens.onShellMuted,
                         modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
                     )
@@ -148,7 +179,7 @@ fun ChatScreen(modifier: Modifier = Modifier, nav: ChatNav) {
                     unselectedBadgeColor = tokens.onShellMuted,
                 )
                 LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                    items(chat.conversations, key = { it.id }) { c ->
+                    items(listed, key = { it.id }) { c ->
                         var menu by remember { mutableStateOf(false) }
                         NavigationDrawerItem(
                             colors = rowColours,
@@ -156,7 +187,7 @@ fun ChatScreen(modifier: Modifier = Modifier, nav: ChatNav) {
                             onClick = { Chat.open(c.id); scope.launch { drawer.close() } },
                             label = {
                                 Column {
-                                    Text(c.title.ifEmpty { "New chat" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(c.title.ifEmpty { Words.t("conversation.untitled") }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         val meta = c.updated.takeIf { it > 0 }?.let { stamp.format(Date(it)) }.orEmpty()
                                         Text(meta, fontSize = 11.sp, color = tokens.onShellMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -168,8 +199,8 @@ fun ChatScreen(modifier: Modifier = Modifier, nav: ChatNav) {
                                 Box {
                                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = tokens.onShellMuted) }
                                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                        DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menu = false; renaming = c })
-                                        DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Filled.Delete, null) }, onClick = { menu = false; confirmDelete = c })
+                                        DropdownMenuItem(text = { Text(Words.t("conversation.rename")) }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menu = false; renaming = c })
+                                        DropdownMenuItem(text = { Text(Words.t("action.delete")) }, leadingIcon = { Icon(Icons.Filled.Delete, null) }, onClick = { menu = false; confirmDelete = c })
                                     }
                                 }
                             },
@@ -186,12 +217,12 @@ fun ChatScreen(modifier: Modifier = Modifier, nav: ChatNav) {
                 // status line over the bottom bar says what the engine does (one rule with the web UI).
                 title = { ChatTitle(chat.open?.title, if (chat.running || chat.sending) engine.info?.model?.label else null) },
                 navigationIcon = {
-                    IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, contentDescription = "Conversations") }
+                    IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, contentDescription = Words.t("conversation.list")) }
                 },
                 actions = {
-                    IconButton(onClick = { showSystem = true }) { Icon(Icons.Filled.Info, contentDescription = "System prompt") }
+                    IconButton(onClick = { showSystem = true }) { Icon(Icons.Filled.Info, contentDescription = Words.t("system.show")) }
                     if (chat.open != null) {
-                        IconButton(onClick = { Chat.newConversation() }) { Icon(Icons.Filled.Add, contentDescription = "New chat") }
+                        IconButton(onClick = { Chat.newConversation() }) { Icon(Icons.Filled.Add, contentDescription = Words.t("conversation.new")) }
                     }
                 },
                 colors = shellTopBarColors(),
@@ -206,8 +237,8 @@ fun ChatScreen(modifier: Modifier = Modifier, nav: ChatNav) {
             onDismissRequest = { confirmDelete = null },
             title = { Text("Delete this conversation?") },
             text = { Text("\"${c.title.ifEmpty { "New chat" }}\" and everything in it is removed from the engine.") },
-            confirmButton = { TextButton(onClick = { Chat.delete(c.id); confirmDelete = null }) { Text("Delete", color = tokens.err) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { Chat.delete(c.id); confirmDelete = null }) { Text(Words.t("action.delete"), color = tokens.err) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(Words.t("action.cancel")) } },
         )
     }
     if (showSystem) SystemPromptDialog(chat.open?.id, chat.system) { showSystem = false }
@@ -215,10 +246,10 @@ fun ChatScreen(modifier: Modifier = Modifier, nav: ChatNav) {
         var title by remember(c.id) { mutableStateOf(c.title) }
         AlertDialog(
             onDismissRequest = { renaming = null },
-            title = { Text("Rename") },
+            title = { Text(Words.t("conversation.rename")) },
             text = { OutlinedTextField(value = title, onValueChange = { title = it }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
-            confirmButton = { TextButton(onClick = { Chat.rename(c.id, title.trim()); renaming = null }, enabled = title.isNotBlank()) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { Chat.rename(c.id, title.trim()); renaming = null }, enabled = title.isNotBlank()) { Text(Words.t("action.save")) } },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text(Words.t("action.cancel")) } },
         )
     }
 }
@@ -240,19 +271,19 @@ private fun SystemPromptDialog(id: String?, current: String, onDismiss: () -> Un
         Engine.systemPrompt(id).onSuccess {
             prompt = it
             own = it.own
-        }.onFailure { error = "Could not read the system prompt: ${it.message}" }
+        }.onFailure { error = failed(Words.t("system.failed"), it) }
     }
     val p = prompt
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("System prompt") },
+        title = { Text(Words.t("system.title")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (p?.external == true) {
-                    Text("This conversation runs another agent program, which writes its own system prompt.", fontSize = 13.sp)
+                    Text(Words.t("system.external"), fontSize = 13.sp)
                 } else {
                     Text(
-                        "Instructions the model reads before this conversation. Leave it empty for none.",
+                        Words.t("system.lead"),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -260,7 +291,7 @@ private fun SystemPromptDialog(id: String?, current: String, onDismiss: () -> Un
                         value = own,
                         onValueChange = { own = it },
                         enabled = !saving,
-                        placeholder = { Text("For example: answer briefly, in plain words.") },
+                        placeholder = { Text(Words.t("system.placeholder")) },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 3,
                         maxLines = 10,
@@ -284,7 +315,7 @@ private fun SystemPromptDialog(id: String?, current: String, onDismiss: () -> Un
                     Chat.setSystem(own) { ok ->
                         saving = false
                         when {
-                            !ok -> error = "Could not save the system prompt: ${Chat.state.value.error.orEmpty()}"
+                            !ok -> error = "${Words.t("system.failed")} ${Chat.state.value.error.orEmpty()}"
                             id == null -> onDismiss()
                             else -> reload++
                         }
@@ -292,7 +323,7 @@ private fun SystemPromptDialog(id: String?, current: String, onDismiss: () -> Un
                 }) { Text("Save") }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(Words.t("action.close")) } },
     )
 }
 
@@ -380,9 +411,10 @@ private fun Transcript(modifier: Modifier, nav: ChatNav) {
             val scope = rememberCoroutineScope()
             FilledTonalButton(
                 shape = Corner,
-                onClick = { scope.launch { listState.animateScrollToItem(total - 1, Int.MAX_VALUE) } },
+                // Pinned again at once: the answer goes on streaming under the scroll.
+                onClick = { followTail = true; scope.launch { listState.animateScrollToItem(total - 1, Int.MAX_VALUE) } },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
-            ) { Text("Jump to latest") }
+            ) { Text(Words.t("conversation.jump")) }
         }
     }
 }
@@ -418,14 +450,14 @@ private fun EmptyChat(unsupported: Boolean) {
             textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         Spacer(Modifier.height(20.dp))
-        Text(Words.WELCOME, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(Words.t("conversation.welcome"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
-        Text(Words.WELCOME_LINE, style = MaterialTheme.typography.bodyLarge, color = tokens.muted, textAlign = TextAlign.Center)
+        Text(Words.t("conversation.welcome.plain"), style = MaterialTheme.typography.bodyLarge, color = tokens.muted, textAlign = TextAlign.Center)
         // Questions to try, once a model can answer them: each is sent as it reads.
         if (engine.ready && !chat.sending && !chat.running) {
             Spacer(Modifier.height(20.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Words.TRIES.forEach { q ->
+                listOf(Words.t("conversation.try.1"), Words.t("conversation.try.2"), Words.t("conversation.try.3")).forEach { q ->
                     Surface(
                         color = tokens.surface, shape = SheetCorner, border = BorderStroke(1.dp, tokens.line),
                         modifier = Modifier.fillMaxWidth().clip(SheetCorner).clickable { Chat.send(q) },
@@ -455,12 +487,12 @@ private fun ErrorCard(err: String, code: String, ctx: Pair<Int, Pair<String, Str
             Spacer(Modifier.weight(1f))
             when {
                 contextFull -> {
-                    if (ctx != null) TextButton(onClick = { nav.openSetting(ctx.second.first) }) { Text("Raise ${ctx.second.second}") }
-                    TextButton(onClick = { Chat.newConversation() }) { Text("New chat") }
+                    if (ctx != null) TextButton(onClick = { nav.openSetting(ctx.second.first) }) { Text(Words.t("context.raise", "label" to ctx.second.second)) }
+                    TextButton(onClick = { Chat.newConversation() }) { Text(Words.t("conversation.new")) }
                 }
                 code == ApiException.CODE_NO_MODEL -> TextButton(onClick = nav.openModels) { Text("Models") }
             }
-            TextButton(onClick = { Chat.clearError() }) { Text("Dismiss") }
+            TextButton(onClick = { Chat.clearError() }) { Text(Words.t("action.dismiss")) }
         }
     }
 }
@@ -498,7 +530,7 @@ private fun DecisionCard(d: io.bigmoeonedge.app.engine.DecisionUi, onOpenModels:
             }
         }
         if (d.metrics.isNotEmpty()) Text(d.metrics, style = CodeStyle.copy(fontSize = 11.sp), color = tokens.muted)
-        if (!d.running) Row { Spacer(Modifier.weight(1f)); TextButton(onClick = { Decisions.dismiss() }) { Text("Dismiss") } }
+        if (!d.running) Row { Spacer(Modifier.weight(1f)); TextButton(onClick = { Decisions.dismiss() }) { Text(Words.t("action.dismiss")) } }
     }
 }
 
@@ -531,6 +563,9 @@ private fun Composer() {
     var voiceError by remember { mutableStateOf("") }
     // Where the camera writes: kept across the camera activity, which may have this one killed meanwhile.
     var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
+    // Thinking for this message, as the web composer has it: null follows the setting, and the
+    // toggle is offered only when the loaded model can think at all.
+    var think by rememberSaveable { mutableStateOf<Boolean?>(null) }
 
     // The bytes are read off the main thread (a photo is megabytes); the rules (how many, how
     // large, images only: the web composer's, in ImageAttachments) and every write of the screen's
@@ -557,7 +592,7 @@ private fun Composer() {
                     if (raw == null || raw.size > limit || mime?.startsWith("image/") != true) mime to raw
                     else ImageShrink.shrink(mime, raw, longSide)
                 }
-                val why = if (bytes == null) "The image could not be read" else ImageAttachments.accept(mime, bytes.size.toLong(), images.size)
+                val why = if (bytes == null) Words.t("composer.image.unreadable") else ImageAttachments.accept(mime, bytes.size.toLong(), images.size)
                 if (why != null) {
                     if (imageError.isEmpty()) imageError = why
                     continue
@@ -670,7 +705,7 @@ private fun Composer() {
             if (choose) {
                 OutlinedTextField(
                     value = optionsText, onValueChange = { optionsText = it },
-                    label = { Text("Options, one per line") },
+                    label = { Text(Words.t("choose.options")) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 8.dp), minLines = 2, maxLines = 6,
                 )
             }
@@ -686,14 +721,14 @@ private fun Composer() {
                                 onClick = { images = images.filterIndexed { k, _ -> k != i } },
                                 modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).size(20.dp),
                                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = tokens.surface, contentColor = tokens.text),
-                            ) { Icon(Icons.Filled.Close, contentDescription = "Remove image", Modifier.size(14.dp)) }
+                            ) { Icon(Icons.Filled.Close, contentDescription = Words.t("composer.image.remove"), Modifier.size(14.dp)) }
                         }
                     }
                 }
             }
             // While a model loads, the composer says when it can be used rather than that nothing is loaded.
             if (engine.loading) {
-                Text(Words.COMPOSER_LOADING, style = MaterialTheme.typography.bodySmall, color = tokens.muted, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
+                Text(Words.t("composer.loading"), style = MaterialTheme.typography.bodySmall, color = tokens.muted, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
             }
             if (imageError.isNotEmpty()) {
                 Text(imageError, color = tokens.err, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 6.dp))
@@ -707,18 +742,21 @@ private fun Composer() {
             // The entries stay, disabled, with the reason: the feature is learnt by seeing it.
             val model = engine.info?.model
             val imageWhy = when {
-                choose -> "An image goes with a message, not with a choice"
-                !engine.ready || model == null -> "No model is loaded: one loaded with its projector file reads images"
-                !model.vision -> "The loaded model does not read images: load one with its projector file"
+                choose -> Words.t("composer.image.choose")
+                !engine.ready || model == null -> Words.t("composer.image.noModel")
+                !model.vision -> Words.t("composer.image.noVision")
                 else -> null
             }
+            val canThink = engine.ready && model != null && model.thinkCtl != "none"
+            val thinkDefault = engine.config?.value("think") != false
+            val thinking = think ?: thinkDefault
             // The sheet is the field's edge: the field itself draws none. It has the sheet's whole
             // width, with the controls on a line below, as the web and iOS composers lay it out: on a
             // phone, + and Send (or Stop) beside it left the words a third of the screen.
             TextField(
                 value = prompt,
                 onValueChange = { prompt = it },
-                placeholder = { Text(if (choose) "Question" else "Message") },
+                placeholder = { Text(if (choose) Words.t("choose.question") else Words.t("composer.label")) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(top = 4.dp),
                 maxLines = 6,
                 shape = Corner,
@@ -736,22 +774,34 @@ private fun Composer() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box {
-                    IconButton(onClick = { more = true }) { Icon(Icons.Filled.Add, contentDescription = "More") }
+                    IconButton(onClick = { more = true }) { Icon(Icons.Filled.Add, contentDescription = Words.t("composer.more")) }
                     DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                         DropdownMenuItem(
-                            text = { Text(if (choose) "Back to a message" else "Choose from options") },
+                            text = { Text(if (choose) Words.t("choose.off") else Words.t("choose.toggle")) },
                             leadingIcon = { Icon(painterResource(R.drawable.ic_checklist), null) },
                             onClick = { choose = !choose; more = false },
                         )
+                        if (canThink && !choose) {
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(Words.t("composer.think"))
+                                        Text(Words.t("composer.think.hint"), style = MaterialTheme.typography.bodySmall, color = tokens.muted)
+                                    }
+                                },
+                                trailingIcon = { Switch(checked = thinking, onCheckedChange = null) },
+                                onClick = { think = !thinking },
+                            )
+                        }
                         HorizontalDivider(color = tokens.line)
                         DropdownMenuItem(
-                            text = { Text("Image") },
+                            text = { Text(Words.t("composer.image")) },
                             leadingIcon = { Icon(painterResource(R.drawable.ic_image), null) },
                             enabled = imageWhy == null,
                             onClick = { more = false; pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         )
                         DropdownMenuItem(
-                            text = { Text("Take a photo") },
+                            text = { Text(Words.t("composer.camera")) },
                             leadingIcon = { Icon(painterResource(R.drawable.ic_photo_camera), null) },
                             enabled = imageWhy == null,
                             onClick = { more = false; capture() },
@@ -771,6 +821,10 @@ private fun Composer() {
                         contentDescription = if (voiceOn) "Voice replies on" else "Voice replies off",
                         tint = if (voiceOn) tokens.text else tokens.muted,
                     )
+                }
+                // Said beside +, as the web says it, only when this message differs from the setting.
+                if (canThink && !choose && think != null && think != thinkDefault) {
+                    Text(if (thinking) Words.t("composer.think") else Words.t("composer.think.off"), style = MaterialTheme.typography.bodySmall, color = tokens.muted)
                 }
                 Spacer(Modifier.weight(1f))
                 // DarkProof voice: the handset, usable when Send would be; during a call, hang up.
@@ -798,7 +852,7 @@ private fun Composer() {
                 }
                 if (chat.running) {
                     // DarkProof voice: Stop also silences the voice, and the cut-off reply is not read.
-                    FilledTonalButton(onClick = { Voice.onUserStopped(); Chat.stop() }, shape = Corner, contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Stop") }
+                    FilledTonalButton(onClick = { Voice.onUserStopped(); Chat.stop() }, shape = Corner, contentPadding = PaddingValues(horizontal = 16.dp)) { Text(Words.t("composer.stop")) }
                 } else {
                     val options = if (choose) Decide.parseOptions(optionsText) else emptyList()
                     FilledIconButton(
@@ -818,7 +872,7 @@ private fun Composer() {
                                 imageError = ""
                                 // Not taken: what was to go comes back, and the error card says why.
                                 // The store answers from its own thread; the screen's state is written on Main.
-                                Chat.send(text, attached) { ok ->
+                                Chat.send(text, attached, if (canThink) thinking else null) { ok ->
                                     if (!ok) scope.launch {
                                         prompt = text
                                         images = attached
@@ -828,7 +882,7 @@ private fun Composer() {
                         },
                         enabled = (prompt.isNotBlank() || (images.isNotEmpty() && !choose)) && engine.serverUp && !chat.sending &&
                             decision?.running != true && (!choose || options.size >= 2),
-                    ) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = if (choose) "Choose" else "Send") }
+                    ) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = if (choose) Words.t("choose.send") else Words.t("composer.send")) }
                 }
             }
         }
@@ -877,10 +931,10 @@ private fun WaitingRow(sending: Boolean, prefill: Prefill?) {
             // One order on every UI: a model still loading, the message on its way, the prompt
             // read, then the wait for the first word.
             val words = when {
-                loading -> Words.LOADING
-                sending -> Words.SENDING
-                reading -> if (long) Words.READING_LONG else Words.READING
-                else -> Words.THINKING
+                loading -> Words.t("buddy.loading")
+                sending -> Words.t("waiting.sending")
+                reading -> if (long) Words.t("waiting.readingLong") else Words.t("waiting.reading")
+                else -> Words.t("buddy.thinking")
             }
             Text(words, style = MaterialTheme.typography.bodySmall, color = tokens.muted, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (prefill?.worthABar == true) {
@@ -897,7 +951,7 @@ private fun WaitingRow(sending: Boolean, prefill: Prefill?) {
 @Composable
 private fun ChatTitle(title: String?, model: String?) {
     Column {
-        Text(title?.ifEmpty { null } ?: "New chat", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+        Text(title?.ifEmpty { null } ?: Words.t("conversation.new"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
         if (model != null) {
             Text(model, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = tokens.onShellMuted)
         }

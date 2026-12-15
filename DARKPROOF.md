@@ -40,7 +40,7 @@ The engine (`bmoe-server`) may not start programs on Android, and upstream's pho
 
 ## Release
 
-- Version 1.0.0-beta.7 (versionCode 106), on BigMoeOnEdge 0.55.1, targetSdk 36, native libraries 16 KB-aligned.
+- Version 1.0.0-beta.8 (versionCode 107), on BigMoeOnEdge 0.56.0, targetSdk 36, native libraries 16 KB-aligned.
 - Release builds are signed with the upload key in `C:\Users\Alex\DarkProof-keys` through
   `examples/android/keystore.properties` (both outside git). Debug builds keep the debug key.
 - Store texts, privacy policy, Data safety and content-rating notes: `darkproof/store/`.
@@ -58,7 +58,7 @@ where the change is made.
 | `server/mcp_http.h`, `server/mcp_http.cpp` | New: the HTTP transport for MCP |
 | `server/CMakeLists.txt` | `mcp_http.cpp` in `bmoe_server_core`, linked with cpp-httplib |
 | `server/agent.cpp` | Trusted MCP tools in plain chat, no approval for them; short prompt; card titles |
-| `server/http_server.cpp` | Read http MCP servers in `--chat-only` and where programs may not start |
+| `server/server_run.cpp` (was `http_server.cpp` before 0.56) | Read http MCP servers in `--chat-only` and where programs may not start |
 | `examples/android/app/src/main/java/io/bigmoeonedge/app/tools/*` | New: the app's tool server and tools |
 | `examples/android/app/src/main/java/io/bigmoeonedge/app/engine/EngineService.kt` | Start the tool server before the engine; notification title |
 | `examples/android/app/src/main/java/io/bigmoeonedge/app/chat/ChatModels.kt`, `Transcript.kt` | Tool items' fields; argument deltas ignored |
@@ -78,7 +78,7 @@ where the change is made.
 | `examples/android/app/src/main/java/io/bigmoeonedge/app/data/Library.kt`, `ui/ModelsScreen.kt`, `engine/Engine.kt` | "reads images" on a model with its projector; "Add image reading" fetches a missing one |
 | `engine/Advisor.kt`, `ui/ModelsScreen.kt`, `ui/AdvisorSection.kt` | Private edition: the Models screen's checks (each model's header) and model discovery ask Hugging Face only after a tap (`Advisor.online`) |
 | `examples/android/app/build.gradle`, `data/Reports.kt`, `ui/ChatItems.kt`, `tools/ToolPrefs.kt`, `ui/ToolsSettings.kt`, `ui/SettingsScreen.kt` | Two editions: `dev` = Private edition (GitHub; no Report, internet tools off by default), `play` = Google Play (Report) |
-| `.gitmodules`, `third_party/llama.cpp` | Submodule points at `actudoran8-source/llama.cpp` branch `darkproof/main`: a mirror of Helldez's fork at the commit upstream pins (it includes Qwen4 since 0.52). Until beta.4 it carried a Qwen4 backport, kept in that fork as tag `darkproof-beta.4`. Merge upstream locally (`git merge upstream/main`), never with GitHub's "Sync fork" |
+| `.gitmodules`, `third_party/llama.cpp` | Submodule points at `actudoran8-source/llama.cpp` branch `darkproof/main`: a mirror of Helldez's fork at the commit upstream pins (it includes Qwen4 since 0.52). When upstream rebases its fork (0.56), darkproof/main takes the new pin through a merge commit with the same tree, so the branch only moves forward. Until beta.4 it carried a Qwen4 backport, kept in that fork as tag `darkproof-beta.4`. Merge upstream locally (`git merge upstream/main`), never with GitHub's "Sync fork" |
 | `chat/ImageDetail.kt`, `chat/ImageShrink.kt`, `ui/ImageSettings.kt`, `ui/ChatScreen.kt`, `engine/Engine.kt` | Settings > Images: image-token cap (default 512, synced to the engine on every start) and photos shrunk/rotated before sending |
 | `server/main.cpp` | Android: the engine runs at lower CPU (nice 10) and I/O priority than the app's screen |
 | `ui/LargeModel.kt`, `ui/ChatScreen.kt`, `ui/ChatItems.kt` | "Very large model: please wait" note for a model many times the phone's memory; an empty thinking block is not drawn |

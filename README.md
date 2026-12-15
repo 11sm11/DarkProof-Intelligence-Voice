@@ -5,7 +5,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
   <img src="https://img.shields.io/badge/Android-10%2B%20·%20arm64-3ddc84" alt="Android 10+, arm64">
-  <img src="https://img.shields.io/badge/status-beta%201.0.0--beta.7-orange" alt="Beta">
+  <img src="https://img.shields.io/badge/status-beta%201.0.0--beta.8-orange" alt="Beta">
   <a href="https://github.com/Helldez/BigMoeOnEdge"><img src="https://img.shields.io/badge/fork%20of-BigMoeOnEdge-555" alt="Fork of BigMoeOnEdge"></a>
 </p>
 
@@ -61,6 +61,20 @@ This fork adds voice to DarkProof: talk to the AI and hear it answer, all from t
 This APK is a debug build, so Android will warn that it comes from an unknown source when you install it.
 To build it yourself, fork this repo, enable Actions, and run the **ci** workflow; the APK appears
 under the run's Artifacts. Details of the changes are in [DARKPROOF.md](DARKPROOF.md).
+
+## Quick tour: chat, web search, Stop (recorded live)
+
+<p align="center">
+  <img src="docs/media/beta8-live-tour.gif" width="300" alt="DarkProof on a phone: a first-aid answer written live, a web search, Stop, the Models and Wizard screens">
+  <br>
+  <sub>Answers are shown being written live; waits are sped up, as labelled in each scene. <a href="https://github.com/actudoran8-source/DarkProof-Intelligence/releases/download/v1.0.0-beta.8/DarkProof-beta8-live-demo.mp4">Video (2 min 12 s, MP4)</a></sub>
+</p>
+
+Qwen4-35B-A3B on a POCO F8 Ultra, Private edition 1.0.0-beta.8, in one new chat: a first-aid
+question (written at 5.3 tokens/s), a question it answers by searching the web and reading the
+page it finds (4.1 tokens/s), and a long answer stopped with **Stop**. Figures are the engine's own.
+The first question takes about 100 s before the first word, because the engine reads the app's
+instructions first; later questions start in seconds.
 
 ## Offline demo: three emergency questions in airplane mode
 

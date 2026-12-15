@@ -71,9 +71,9 @@ android {
         // DarkProof: Google Play's current requirement for new apps (Android 16).
         targetSdk 36
         // DarkProof: its own version line; the engine's version is shown apart (Settings). Above
-        // upstream's (102 at 0.55.1) so a test phone's earlier build updates in place.
-        versionCode 106
-        versionName '1.0.0-beta.7'
+        // upstream's (103 at 0.56.0) so a test phone's earlier build updates in place.
+        versionCode 107
+        versionName '1.0.0-beta.8'
         buildConfigField 'String', 'GIT_SHA', "\"${gitSha}\""
         ndk {
             // The engine ships as prebuilt arm64 binaries staged by build-android.ps1.
