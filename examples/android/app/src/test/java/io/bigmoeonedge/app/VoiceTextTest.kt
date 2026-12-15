@@ -1,6 +1,7 @@
 package io.bigmoeonedge.app
 
 import io.bigmoeonedge.app.voice.speakable
+import io.bigmoeonedge.app.voice.streamCut
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,5 +34,33 @@ class VoiceTextTest {
         val runOn = speakable("word ".repeat(2000))
         assertTrue(runOn.size > 1)
         assertTrue(runOn.all { it.length < 3500 })
+    }
+
+    @Test
+    fun streamCutWaitsForTenWordsThenTakesFinishedSentences() {
+        val a = "Sure. Here is a short answer for you, and then more"
+        // First chunk: not 10 words at "Sure." and not at the comma (9 words), so nothing yet.
+        assertEquals(0, streamCut("Sure. Here is a short answer for you, and", 0, true))
+        val cut = streamCut(a + " words follow. And", 0, true)
+        assertEquals("Sure. Here is a short answer for you, and then more words follow. ", (a + " words follow. And").substring(0, cut))
+        // Later chunks: every finished sentence, not the open one.
+        val t = "One. Two three. Four fi"
+        assertEquals("One. Two three. ", t.substring(0, streamCut(t, 0, false)))
+        assertEquals(t.length - 7, streamCut(t, 0, false))
+        // Nothing new: unchanged. A decimal point is not a sentence end.
+        assertEquals(5, streamCut("A 3.5 b", 5, false))
+        assertEquals(0, streamCut("It is 3.5 meters", 0, false))
+    }
+
+    @Test
+    fun streamCutKeepsOutOfAnOpenFence() {
+        val open = "Here is code:\n```kotlin\nval x = 1. val y = 2.\nfoo bar. baz"
+        val cut = streamCut(open, 0, false)
+        assertEquals("Here is code:", open.substring(0, cut).trim())
+        // Inside the fence and nothing before it left: wait.
+        assertEquals(cut, streamCut(open, cut, false))
+        // Closed: the rest can be read.
+        val closed = open + "\n```\nDone. Next"
+        assertEquals(closed.length - 4, streamCut(closed, cut, false))
     }
 }

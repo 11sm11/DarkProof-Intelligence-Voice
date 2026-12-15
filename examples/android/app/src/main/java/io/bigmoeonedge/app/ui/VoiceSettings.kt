@@ -33,6 +33,7 @@ fun VoiceSection(open: Boolean, onToggle: () -> Unit) {
     val ctx = LocalContext.current
     val tts by Voice.ttsEngine.collectAsStateWithLifecycle()
     val stt by Voice.sttEngine.collectAsStateWithLifecycle()
+    val stream by Voice.streamOutput.collectAsStateWithLifecycle()
     BmoeCard(padding = 12.dp) {
         Column(Modifier.fillMaxWidth().clickable(onClick = onToggle)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -54,6 +55,11 @@ fun VoiceSection(open: Boolean, onToggle: () -> Unit) {
         VoiceChoice("Google Speech", "Google's engine. Some voices are made on Google's servers.", tts == Voice.GOOGLE_TTS) {
             Voice.setTtsEngine(ctx, Voice.GOOGLE_TTS)
         }
+        SwitchRow(
+            "Stream voice output",
+            "Start reading while the reply is still being written, sentence by sentence. Off: the reply is read once it is finished.",
+            stream,
+        ) { Voice.setStreamOutput(ctx, it) }
         Text("Voice input", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         VoiceChoice("Android default", "The phone's own recognizer. On most phones that is Google's.", stt == Voice.STT_ANDROID) {
             Voice.setSttEngine(ctx, Voice.STT_ANDROID)

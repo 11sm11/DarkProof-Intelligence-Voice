@@ -18,6 +18,7 @@ import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import io.bigmoeonedge.app.chat.Chat
 import io.bigmoeonedge.app.chat.ChatItem
+import io.bigmoeonedge.app.chat.ChatUi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,6 +56,7 @@ object Voice {
     private const val KEY_ON = "voice_on"
     private const val KEY_TTS = "tts_engine"
     private const val KEY_STT = "stt_engine"
+    private const val KEY_STREAM = "stream_output"
     /** How long a finished reply waits before it is read: a tool round starts again within it. */
     private const val SETTLE_MS = 400L
     // DarkProof voice: after the last recognizer is destroyed (and the beep and the reply have ended), before a new one listens.
@@ -85,6 +87,10 @@ object Voice {
     /** [STT_ANDROID] unless the person picked [STT_WHISPER]. */
     val sttEngine: StateFlow<String> = _sttEngine.asStateFlow()
 
+    private val _streamOutput = MutableStateFlow(false)
+    /** DarkProof voice: read a reply aloud while it is still being written (sentence by sentence). Default off. */
+    val streamOutput: StateFlow<Boolean> = _streamOutput.asStateFlow()
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var appCtx: Context? = null
     private var collector: Job? = null
@@ -98,7 +104,13 @@ object Voice {
     private var ttsGen = 0
     /** What to read once the engine finishes starting. */
     private var waiting: List<String> = emptyList()
+    /** Whether the last of [waiting] ends the turn (false while a streamed reply is still being written). */
+    private var waitingFinal = true
     @Volatile private var lastUtterance = ""
+    // DarkProof voice: streamed output. The last chunk queued while the reply was still being written, and whether it has been read.
+    private val utterLock = Any()
+    private var lastStreamId = ""
+    private var streamPlayed = false
 
     // Speech recognition: a new recognizer for each listen.
     private var recognizer: SpeechRecognizer? = null
@@ -111,6 +123,14 @@ object Voice {
     // The reply already read (never twice) and the turn the person stopped (never read).
     private var lastSpokenId: String? = null
     private var skipTurn = false
+
+    // DarkProof voice: streamed output. How far into each reply item's raw text has been queued, for the current turn.
+    private val streamSpoken = HashMap<String, Int>()
+    /** Something of this turn has been queued while it streamed: the rest is added behind it, not flushed. */
+    private var streamQueued = false
+    /** The turn (its user item) the tracking above belongs to, and the turn the person silenced. */
+    private var streamTurn: String? = null
+    private var streamHalt: String? = null
 
     /** Idempotent: keeps the application context, loads the switch, and follows the chat once. */
     fun init(ctx: Context) {
@@ -141,6 +161,8 @@ object Voice {
                         pending = scope.launch { speakReplyOf(id) }
                     }
                 }
+                // DarkProof voice: streamed output, while a reply is being written (or has just finished).
+                if (id != null && id == prevId && (running || prevRunning) && !skipTurn && _streamOutput.value && _enabled.value) streamPartial(s)
                 prevRunning = running
                 prevId = id
             }
@@ -161,7 +183,65 @@ object Voice {
             return
         }
         lastSpokenId = item.id
-        speak(speakable(item.text))
+        // DarkProof voice: a reply already read while it streamed: only the unread tail is queued, and it ends the turn.
+        val done = streamSpoken[item.id]
+        if (done != null) {
+            finishStreamed(item, done)
+            return
+        }
+        speak(speakable(item.text), append = streamQueued)
+    }
+
+    /** The finished, streamed [item]: its tail from raw offset [from] is queued and ends the turn; no tail ends it behind what is queued. */
+    private fun finishStreamed(item: ChatItem, from: Int) {
+        val tail = speakable(item.text.substring(from.coerceIn(0, item.text.length)))
+        if (tail.isNotEmpty()) {
+            speak(tail, append = streamQueued)
+            return
+        }
+        // Not ready yet: what waits for the engine is now the end of the turn.
+        if (waiting.isNotEmpty()) {
+            waitingFinal = true
+            return
+        }
+        val now = synchronized(utterLock) {
+            if (lastStreamId.isEmpty() || streamPlayed) true else { lastUtterance = lastStreamId; false }
+        }
+        if (now) turnDone()
+    }
+
+    /** DarkProof voice: the turn's tracking cleared. */
+    private fun streamClear() {
+        streamSpoken.clear()
+        streamQueued = false
+        synchronized(utterLock) { lastStreamId = ""; streamPlayed = false }
+    }
+
+    /**
+     * DarkProof voice: streamed output. Queues what of the current turn's replies is complete enough to
+     * read: the first chunk once about [STREAM_MIN_WORDS] words are in, then each finished sentence;
+     * never inside an open code fence. A reply item already begun is queued to its end once it has finished.
+     */
+    private fun streamPartial(s: ChatUi) {
+        if (ttsFailed) return
+        val lastUser = s.items.indexOfLast { it.kind == ChatItem.KIND_USER }
+        val turn = s.items.getOrNull(lastUser)?.id ?: ""
+        if (turn == streamHalt) return
+        if (turn != streamTurn) {
+            streamClear()
+            streamTurn = turn
+        }
+        for (item in s.items.drop(lastUser + 1)) {
+            if (item.kind != ChatItem.KIND_ASSISTANT || item.text.isEmpty()) continue
+            val pos = (streamSpoken[item.id] ?: if (item.streaming) 0 else continue).coerceAtMost(item.text.length)
+            val cut = if (item.streaming) streamCut(item.text, pos, first = !streamQueued) else item.text.length
+            if (cut <= pos) continue
+            streamSpoken[item.id] = cut
+            val chunks = speakable(item.text.substring(pos, cut))
+            if (chunks.isEmpty()) continue
+            speak(chunks, append = streamQueued, last = false)
+            streamQueued = true
+        }
     }
 
     /** The switch: persisted; off stops the voice at once, on starts the engine so a missing one is said now. */
@@ -178,10 +258,17 @@ object Voice {
         }
     }
 
+    /** DarkProof voice: the stream switch, persisted; read from the next reply on. */
+    fun setStreamOutput(ctx: Context, on: Boolean) {
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_STREAM, on).apply()
+        _streamOutput.value = on
+    }
+
     private fun loadEngines(app: Context) {
         val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         _ttsEngine.value = p.getString(KEY_TTS, SHERPA_ENGINE).takeIf { it == GOOGLE_TTS } ?: SHERPA_ENGINE
         _sttEngine.value = p.getString(KEY_STT, STT_ANDROID).takeIf { it == STT_WHISPER } ?: STT_ANDROID
+        _streamOutput.value = p.getBoolean(KEY_STREAM, false)
     }
 
     /** The reply's voice: persisted; the engine is started again with the new one (a missing one is said now). */
@@ -244,21 +331,32 @@ object Voice {
         created.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) { _speaking.value = true }
             // DarkProof voice: the last chunk read (or failed) ends the turn, for call mode.
-            override fun onDone(utteranceId: String?) { if (utteranceId == lastUtterance) { _speaking.value = false; turnDone() } }
+            override fun onDone(utteranceId: String?) { utteranceEnded(utteranceId) }
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) { if (utteranceId == lastUtterance) { _speaking.value = false; turnDone() } }
-            override fun onError(utteranceId: String?, errorCode: Int) { if (utteranceId == lastUtterance) { _speaking.value = false; turnDone() } }
+            override fun onError(utteranceId: String?) { utteranceEnded(utteranceId) }
+            override fun onError(utteranceId: String?, errorCode: Int) { utteranceEnded(utteranceId) }
             override fun onStop(utteranceId: String?, interrupted: Boolean) { _speaking.value = false }
         })
         tts = created
+    }
+
+    /** An utterance was read or failed: the last one of the turn ends it; the last streamed one is remembered as played. */
+    private fun utteranceEnded(id: String?) {
+        val end = synchronized(utterLock) {
+            if (id != null && id == lastStreamId) streamPlayed = true
+            id == lastUtterance
+        }
+        if (end) { _speaking.value = false; turnDone() }
     }
 
     private fun onTtsInit(ctx: Context, status: Int, engine: String) {
         if (status == TextToSpeech.SUCCESS) {
             ttsReady = true
             val queued = waiting
+            val fin = waitingFinal
             waiting = emptyList()
-            if (queued.isNotEmpty() && _enabled.value) speak(queued)
+            waitingFinal = true
+            if (queued.isNotEmpty() && _enabled.value) speak(queued, last = fin)
         } else {
             // No fallback to another engine: the voice stays silent and the rest of the app is unaffected.
             ttsReady = false
@@ -272,29 +370,40 @@ object Voice {
         }
     }
 
-    /** Reads [chunks]: the first replaces whatever is being read, the rest follow it. */
-    private fun speak(chunks: List<String>) {
+    /**
+     * Reads [chunks]: the first replaces whatever is being read, the rest follow it. DarkProof voice,
+     * streamed output: [append] adds them all behind what is queued; [last] false means more of the
+     * turn is still to come, so the last chunk does not end it.
+     */
+    private fun speak(chunks: List<String>, append: Boolean = false, last: Boolean = true) {
         // DarkProof voice: call mode hears of a turn with nothing to read, or no voice to read it.
-        if (chunks.isEmpty()) { turnDone(); return }
-        if (ttsFailed) { turnDone("${ttsName(_ttsEngine.value)} is not installed or not enabled."); return }
+        if (chunks.isEmpty()) { if (last) turnDone(); return }
+        if (ttsFailed) { if (last) turnDone("${ttsName(_ttsEngine.value)} is not installed or not enabled."); return }
         val t = tts
         if (t == null || !ttsReady) {
-            waiting = chunks
+            waiting = if (append) waiting + chunks else chunks
+            waitingFinal = last
             ensureTts()
             return
         }
-        t.stop()
+        if (!append) t.stop()
         val stamp = System.currentTimeMillis()
         chunks.forEachIndexed { i, chunk ->
             val id = "darkproof-$stamp-$i"
-            if (i == chunks.lastIndex) lastUtterance = id
-            t.speak(chunk, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, id)
+            if (i == chunks.lastIndex) {
+                if (last) lastUtterance = id else synchronized(utterLock) { lastStreamId = id; streamPlayed = false }
+            }
+            t.speak(chunk, if (i == 0 && !append) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, id)
         }
     }
 
     /** Silence now, and the queue cleared. */
     fun stopSpeaking() {
         waiting = emptyList()
+        waitingFinal = true
+        // DarkProof voice: streamed output: what was queued is gone, and this turn is not streamed again.
+        streamHalt = Chat.state.value.let { st -> st.items.lastOrNull { it.kind == ChatItem.KIND_USER }?.id ?: "" }
+        streamClear()
         tts?.stop()
         _speaking.value = false
     }
@@ -506,6 +615,10 @@ object Voice {
         pending?.cancel()
         pending = null
         waiting = emptyList()
+        waitingFinal = true
+        streamClear()
+        streamTurn = null
+        streamHalt = null
         releaseTts()
         _speaking.value = false
         collector?.cancel()
@@ -524,6 +637,34 @@ private val QUOTE = Regex("(?m)^\\s*(?:>\\s?)+")
 private val EMPHASIS = Regex("[*_]+")
 private val SPACE = Regex("\\s+")
 private val SENTENCE_END = Regex("(?<=[.!?])\\s+")
+private val CLAUSE_END = Regex("(?<=[.!?,;:])\\s+")
+
+/** DarkProof voice: streamed output starts reading once about this many words are in. */
+private const val STREAM_MIN_WORDS = 10
+
+/**
+ * DarkProof voice: streamed output. Of a reply still being written, [text], of which the first [from]
+ * characters are already queued: the offset up to which more can be read now, or [from] when
+ * nothing is ready. The first chunk of a turn ([first]) is cut at the first sentence or clause end
+ * after [STREAM_MIN_WORDS] words; later ones take every finished sentence. Text inside a code fence
+ * that is still open waits for its closing line; what comes before the fence is read.
+ */
+internal fun streamCut(text: String, from: Int, first: Boolean): Int {
+    if (from >= text.length) return from
+    val fences = FENCE.findAll(text).toList()
+    val limit = if (fences.size % 2 == 1) fences.last().range.first else text.length
+    if (limit <= from) return from
+    val region = text.substring(from, limit)
+    val cuts = (if (first) CLAUSE_END else SENTENCE_END).findAll(region).map { from + it.range.last + 1 }.toList()
+    var best = if (first) {
+        cuts.firstOrNull { SPACE.split(text.substring(from, it).trim()).size >= STREAM_MIN_WORDS } ?: from
+    } else {
+        cuts.lastOrNull() ?: from
+    }
+    // An open fence ends what comes before it, however short.
+    if (limit < text.length && region.isNotBlank() && (best == from || !first)) best = limit
+    return best
+}
 
 /**
  * A reply's Markdown as text to read aloud, in chunks each shorter than [SPEAK_CAP]: fences and
