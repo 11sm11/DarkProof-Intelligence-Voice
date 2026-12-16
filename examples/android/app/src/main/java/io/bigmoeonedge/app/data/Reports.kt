@@ -36,7 +36,7 @@ object Reports {
     fun submit(ctx: Context, reason: String, note: String, answer: String, model: String): Outcome {
         // The Private edition (GitHub) has no reports at all: nothing is written or sent.
         if (!BuildConfig.REPORTS) return Outcome.Kept
-        val app = "DarkProof ${BuildConfig.VERSION_NAME}"
+        val app = "Vocal MOE ${BuildConfig.VERSION_NAME}"
         val record = JSONObject()
             .put("time", System.currentTimeMillis()).put("reason", reason).put("note", note)
             .put("answer", answer).put("model", model).put("app", app)
@@ -61,7 +61,7 @@ object Reports {
             val text = "Reason: $reason\nNote: $note\nModel: $model\nApp: $app\n\nAnswer:\n${answer.take(6_000)}"
             val i = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")).apply {
                 putExtra(Intent.EXTRA_EMAIL, arrayOf(to))
-                putExtra(Intent.EXTRA_SUBJECT, "DarkProof report: $reason")
+                putExtra(Intent.EXTRA_SUBJECT, "Vocal MOE report: $reason")
                 putExtra(Intent.EXTRA_TEXT, text)
             }
             return Outcome.Email(i)

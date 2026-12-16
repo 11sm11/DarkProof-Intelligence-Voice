@@ -1,5 +1,9 @@
 # DarkProof Intelligence
 
+> **Now Vocal MOE.** This project was renamed Vocal MOE at beta 1.0 (new name, icon and app id
+> `com.vocalmoe.app`). This file stays the record of changes from upstream BigMoeOnEdge that the
+> Apache License 2.0 requires. Fork trail: BigMoeOnEdge (Helldez) → DarkProof Intelligence → Vocal MOE.
+
 DarkProof Intelligence is a fork of [BigMoeOnEdge](https://github.com/Helldez/BigMoeOnEdge) by
 Helldez, licensed under the Apache License 2.0 (see `LICENSE` and `THIRD_PARTY_LICENSES`).
 "BigMoeOnEdge" and its logo belong to their owners; this fork does not use them as its brand.

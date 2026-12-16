@@ -65,15 +65,16 @@ android {
     }
 
     defaultConfig {
-        // DarkProof Intelligence: its own id, so it installs beside upstream's BigMoeOnEdge.
-        applicationId 'com.darkproof.intelligence'
+        // Vocal MOE: its own id, so it installs beside upstream's BigMoeOnEdge and the earlier
+        // DarkProof Intelligence build.
+        applicationId 'com.vocalmoe.app'
         minSdk 29
         // DarkProof: Google Play's current requirement for new apps (Android 16).
         targetSdk 36
         // DarkProof: its own version line; the engine's version is shown apart (Settings). Above
         // upstream's (103 at 0.56.0) so a test phone's earlier build updates in place.
         versionCode 107
-        versionName '1.0.0-beta.8'
+        versionName 'beta 1.0'
         buildConfigField 'String', 'GIT_SHA', "\"${gitSha}\""
         ndk {
             // The engine ships as prebuilt arm64 binaries staged by build-android.ps1.
@@ -100,7 +101,6 @@ android {
         dev {
             dimension 'distribution'
             applicationIdSuffix '.dev'
-            versionNameSuffix '-private'
             buildConfigField 'boolean', 'SHARED_STORAGE', 'true'
             // DarkProof: off: upstream's release feed names upstream's app, not this fork.
             buildConfigField 'boolean', 'RELEASE_UPDATES', 'false'

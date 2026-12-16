@@ -275,7 +275,7 @@ fun SettingsScreen(
                 Hint("The live figures of the current answer, and the CSV recording.")
             }
             if (io.bigmoeonedge.app.BuildConfig.RELEASE_UPDATES) Updates(engine.serverUp)
-            engine.info?.let { Text("DarkProof Intelligence ${io.bigmoeonedge.app.BuildConfig.VERSION_NAME} · engine ${it.version} (BigMoeOnEdge)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            engine.info?.let { Text("Vocal MOE ${io.bigmoeonedge.app.BuildConfig.VERSION_NAME} · engine ${it.version} (BigMoeOnEdge)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             // DarkProof: which build this is, and what the Private edition promises.
             Text(
                 if (io.bigmoeonedge.app.BuildConfig.PRIVATE_EDITION)

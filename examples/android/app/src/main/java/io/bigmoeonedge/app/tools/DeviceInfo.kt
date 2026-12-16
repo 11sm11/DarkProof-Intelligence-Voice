@@ -92,7 +92,7 @@ object DeviceInfo {
         line("Language", Locale.getDefault().toLanguageTag())
         line("Local time", ZonedDateTime.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV, xxx)", Locale.ENGLISH)))
         line("Up for", hours(SystemClock.elapsedRealtime()))
-        line("App", "DarkProof Intelligence ${BuildConfig.VERSION_NAME}")
+        line("App", "Vocal MOE ${BuildConfig.VERSION_NAME}")
         return ToolResult(true, sb.toString().trimEnd())
     }
 

@@ -5,5 +5,5 @@
          single-locale demo keeps the wording next to the control it explains; the five entries
          that used to sit here described a UI two rewrites ago and nothing referenced them. -->
     <!-- DarkProof: app name changed from "BigMoeOnEdge" (see DARKPROOF.md). -->
-    <string name="app_name">DarkProof Intelligence</string>
+    <string name="app_name">Vocal MOE</string>
 </resources>

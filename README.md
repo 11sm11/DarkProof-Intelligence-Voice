@@ -1,15 +1,15 @@
 <p align="center">
-  <img src="darkproof/store/feature-graphic-1024x500.png" width="720" alt="DarkProof Intelligence: your private AI, fully on-device. Works offline, open source, no account.">
+  <img src="darkproof/store/icon-512.png" width="160" alt="Vocal MOE icon: a robot with speech bubbles">
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
   <img src="https://img.shields.io/badge/Android-10%2B%20·%20arm64-3ddc84" alt="Android 10+, arm64">
-  <img src="https://img.shields.io/badge/status-beta%201.0.0--beta.8-orange" alt="Beta">
+  <img src="https://img.shields.io/badge/status-beta%201.0-orange" alt="Beta">
   <a href="https://github.com/Helldez/BigMoeOnEdge"><img src="https://img.shields.io/badge/fork%20of-BigMoeOnEdge-555" alt="Fork of BigMoeOnEdge"></a>
 </p>
 
-# DarkProof Intelligence
+# Vocal MOE
 
 **A private AI assistant that runs large language models entirely on your Android phone, and can
 use tools: it searches the web, reads pages, checks live prices and weather, knows about your
@@ -18,7 +18,7 @@ phone, and can even write new tools for itself, each one shown to you and run in
 No account, no cloud model, no subscription. The model runs on your phone; your chats stay on
 your phone.
 
-**Why it exists.** DarkProof was made to give local LLMs extra abilities. Think of it as
+**Why it exists.** DarkProof Intelligence, the project Vocal MOE comes from, was made to give local LLMs extra abilities. Think of it as
 *"DarkProofing"*: when the internet is out of reach or the power has gone down, and you still need to
 ask a question or get a task done, you have an intelligence backup in your pocket. It's like a
 prepper's knowledge base with extra abilities: one that can *use* the knowledge. Online, it
@@ -26,25 +26,25 @@ searches the web and calls its tools; offline, the model and everything it knows
 the phone alone.
 
 <p align="center">
-  <a href="https://github.com/11sm11/DarkProof-Intelligence-Voice/releases/download/v1.0.0-beta.9-voice/app-dev-debug-v10.apk"><img src="https://img.shields.io/badge/Download-latest%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" height="44" alt="Download latest APK"></a>
+  <a href="https://github.com/11sm11/Vocal-MOE/releases/download/beta-1.0/vocal-moe-beta-1.0.apk"><img src="https://img.shields.io/badge/Download-latest%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" height="44" alt="Download latest APK"></a>
   <br>
-  <sub>Android 10+ · arm64 · <a href="https://github.com/11sm11/DarkProof-Intelligence-Voice/releases/tag/v1.0.0-beta.9-voice">release notes</a></sub>
+  <sub>Android 10+ · arm64 · <a href="https://github.com/11sm11/Vocal-MOE/releases/tag/beta-1.0">release notes</a></sub>
 </p>
 
-> **DarkProof Intelligence is a fork of [BigMoeOnEdge](https://github.com/Helldez/BigMoeOnEdge)**
-> by Helldez (Apache-2.0). It keeps BigMoeOnEdge's engine, which runs Mixture-of-Experts models
+> **Vocal MOE is a fork of [DarkProof Intelligence](https://github.com/actudoran8-source/DarkProof-Intelligence),
+> itself a fork of [BigMoeOnEdge](https://github.com/Helldez/BigMoeOnEdge)** by Helldez (Apache-2.0). It keeps BigMoeOnEdge's engine, which runs Mixture-of-Experts models
 > larger than the phone's memory by streaming experts from flash, and turns the phone app from a
 > plain chat into an **agent with tools**. All credit for the engine goes to the BigMoeOnEdge
 > project; its original README is kept at [docs/README-BigMoeOnEdge.md](docs/README-BigMoeOnEdge.md).
 
 ## 🎙️ Voice edition (this fork)
 
-This fork adds voice to DarkProof: talk to the AI and hear it answer, all from the chat screen.
+Vocal MOE adds voice to DarkProof Intelligence: talk to the AI and hear it answer, all from the chat screen.
 
 <p align="center">
-  <a href="https://github.com/11sm11/DarkProof-Intelligence-Voice/releases/download/v1.0.0-beta.9-voice/app-dev-debug-v10.apk"><img src="https://img.shields.io/badge/Download-Voice%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" height="44" alt="Download the Voice APK"></a>
+  <a href="https://github.com/11sm11/Vocal-MOE/releases/download/beta-1.0/vocal-moe-beta-1.0.apk"><img src="https://img.shields.io/badge/Download-Voice%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" height="44" alt="Download the Voice APK"></a>
   <br>
-  <sub>Pre-release · v1.0.0-beta.9-voice · <a href="https://github.com/11sm11/DarkProof-Intelligence-Voice/releases/tag/v1.0.0-beta.9-voice">release notes</a></sub>
+  <sub>Pre-release · beta 1.0 · <a href="https://github.com/11sm11/Vocal-MOE/releases/tag/beta-1.0">release notes</a></sub>
 </p>
 
 - **Read-aloud replies.** Tap the speaker to hear any answer spoken.
@@ -120,13 +120,13 @@ After that they stay in memory, and a question starts answering in 4–8 s.
 The Private edition is for people who want AI on their own device and nothing else: no account,
 no telemetry, no third-party servers unless you send a request there yourself.
 
-## Why DarkProof instead of the original BigMoeOnEdge app
+## Why Vocal MOE instead of the original BigMoeOnEdge app
 
 BigMoeOnEdge's phone app runs the model in chat-only mode: it knows only what it was trained on,
-so it cannot tell you today's gold price, the weather or what happened this morning. DarkProof
+so it cannot tell you today's gold price, the weather or what happened this morning. Vocal MOE
 gives the same on-device model eyes and hands, without giving up privacy or control.
 
-| | **DarkProof Intelligence** | BigMoeOnEdge (Android app) |
+| | **Vocal MOE** | BigMoeOnEdge (Android app) |
 |---|:---:|:---:|
 | Runs big MoE models on the phone, beyond its RAM (same engine) | ✅ | ✅ |
 | Fully on-device model, no account | ✅ | ✅ |
@@ -232,18 +232,19 @@ Every one of those calls appears as a card in the chat that you can open.
 
 ## Install
 
-> DarkProof is in **beta** and not on Google Play yet (closed testing comes first).
+> Vocal MOE is in **beta** and not on Google Play yet (closed testing comes first).
 
-**Download:** get [`app-dev-debug-v10.apk`](https://github.com/11sm11/DarkProof-Intelligence-Voice/releases/download/v1.0.0-beta.9-voice/app-dev-debug-v10.apk)
-from the [latest release](https://github.com/11sm11/DarkProof-Intelligence-Voice/releases/tag/v1.0.0-beta.9-voice),
+**Download:** get [`vocal-moe-beta-1.0.apk`](https://github.com/11sm11/Vocal-MOE/releases/download/beta-1.0/vocal-moe-beta-1.0.apk)
+from the [latest release](https://github.com/11sm11/Vocal-MOE/releases/tag/beta-1.0),
 open it on the phone and allow installing from your browser or file manager when Android asks.
-Later releases install over it and keep your models and chats.
+Later releases install over it and keep your models and chats. Vocal MOE has its own app id, so it
+installs beside an earlier DarkProof Intelligence build instead of replacing it.
 
 **Or build from source** (Windows, Android Studio's JDK and NDK 27):
 
 ```powershell
-git clone --recursive -b darkproof/main https://github.com/11sm11/DarkProof-Intelligence-Voice.git
-cd DarkProof-Intelligence-Voice
+git clone --recursive -b darkproof/main https://github.com/11sm11/Vocal-MOE.git
+cd Vocal-MOE
 scripts/build-android.ps1                 # native engine, 16 KB-aligned
 cd examples/android
 ./gradlew assembleDevDebug                # app-dev-debug.apk → adb install -r
@@ -271,9 +272,11 @@ What this fork changes, file by file, and how the tools work inside: [DARKPROOF.
 
 ## Credits and license
 
-DarkProof Intelligence is a fork of **[BigMoeOnEdge](https://github.com/Helldez/BigMoeOnEdge)** by
-Helldez, and builds on [llama.cpp](https://github.com/ggml-org/llama.cpp) and ggml. "BigMoeOnEdge"
-and its logo belong to their owners; this fork does not use them as its brand.
+Vocal MOE is a fork of [DarkProof Intelligence](https://github.com/actudoran8-source/DarkProof-Intelligence),
+which is a fork of **[BigMoeOnEdge](https://github.com/Helldez/BigMoeOnEdge)** by Helldez. Fork trail:
+BigMoeOnEdge (Helldez) → DarkProof Intelligence → Vocal MOE. It builds on [llama.cpp](https://github.com/ggml-org/llama.cpp) and ggml. "BigMoeOnEdge"
+and its logo, and "DarkProof" and its logo, belong to their owners; Vocal MOE does not use them
+as its brand and credits them only as the projects it comes from.
 
 Apache-2.0 ([LICENSE](LICENSE)). The app also carries llama.cpp, ggml, Rhino and other libraries
 under MIT, BSD, Apache-2.0, MPL-2.0 and SIL OFL 1.1: [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).

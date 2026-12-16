@@ -219,10 +219,10 @@ fun BrandMark(wordmark: Boolean = true, colour: Color = tokens.onShell) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         // DarkProof: the fork's mark and name, in upstream's display face. The mark carries its own
         // navy tile, so it reads on the shell in both themes and needs no ink variant.
-        Icon(painterResource(R.drawable.ic_logo), contentDescription = "DarkProof Intelligence", tint = Color.Unspecified, modifier = Modifier.size(24.dp))
+        Icon(painterResource(R.drawable.ic_logo), contentDescription = "Vocal MOE", tint = Color.Unspecified, modifier = Modifier.size(24.dp))
         if (wordmark) {
             Spacer(Modifier.width(8.dp))
-            Text("DarkProof", fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, letterSpacing = (-0.02).em, color = colour)
+            Text("Vocal MOE", fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, letterSpacing = (-0.02).em, color = colour)
         }
     }
 }
