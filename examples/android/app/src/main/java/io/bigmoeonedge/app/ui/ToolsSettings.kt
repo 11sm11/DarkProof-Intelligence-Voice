@@ -112,14 +112,6 @@ fun ToolsSection(open: Boolean, onToggle: () -> Unit) {
         Hint("Photos: attach one or take a picture in the chat; a model that can see reads it.")
 
         HorizontalDivider(color = tokens.line)
-        Text("YouTube", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        SwitchRow(
-            "YouTube captions",
-            "The transcript of a YouTube video, when you give the model a link. Built in, off until you switch it on; reads youtube.com.",
-            remember(tick) { ToolPrefs.on(ctx, ToolPrefs.YOUTUBE_CAPTIONS) },
-        ) { ToolPrefs.setOn(ctx, ToolPrefs.YOUTUBE_CAPTIONS, it) }
-
-        HorizontalDivider(color = tokens.line)
         Text("Tools the model adds", fontWeight = FontWeight.Bold, fontSize = 14.sp)
         val custom = remember(tick) { ToolPrefs.on(ctx, ToolPrefs.CUSTOM) }
         SwitchRow(
