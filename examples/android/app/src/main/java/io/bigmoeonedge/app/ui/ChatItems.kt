@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +22,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import io.bigmoeonedge.app.R
+import io.bigmoeonedge.app.voice.Voice
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -181,13 +186,14 @@ private fun UserMessage(item: ChatItem, editable: Boolean) {
 }
 
 /**
- * The model's answer on a sheet, full width, its thinking folded above it; Copy, and Answer
- * again on the last one; then one quiet line of how it ran (`tg … · pp …`), live while it streams,
+ * The model's answer on a sheet, full width, its thinking folded above it; the Copy icon, the
+ * Answer again icon on the last one, and the Speak again icon; then one quiet line of how it ran (`tg … · pp …`), live while it streams,
  * which opens to every figure in plain words.
  */
 @Composable
 private fun AssistantMessage(item: ChatItem, answerAgain: Boolean, enabled: Boolean, figures: TurnSummary?, expectedTokS: Double?, nav: ChatNav?) {
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     Surface(color = tokens.surface, shape = SheetCorner, border = sheetBorder, modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
             // DarkProof: isNotBlank: a thinking span that holds only whitespace is not drawn.
@@ -197,16 +203,20 @@ private fun AssistantMessage(item: ChatItem, answerAgain: Boolean, enabled: Bool
             if (!item.streaming) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (item.text.isNotEmpty()) {
-                        TextButton(
-                            onClick = { clipboard.setText(AnnotatedString(item.text)) },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        ) { Text("Copy", style = MaterialTheme.typography.labelMedium) }
+                        IconButton(onClick = { clipboard.setText(AnnotatedString(item.text)) }) {
+                            Icon(painterResource(R.drawable.ic_content_copy), contentDescription = "Copy", modifier = Modifier.size(20.dp))
+                        }
                     }
                     if (answerAgain) {
-                        TextButton(
-                            onClick = { Chat.answerAgain() }, enabled = enabled,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        ) { Text("Answer again", style = MaterialTheme.typography.labelMedium) }
+                        IconButton(onClick = { Chat.answerAgain() }, enabled = enabled) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Answer again", modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    // DarkProof voice: Speak again reads this answer aloud through the voice output, stopping anything read now.
+                    if (item.text.isNotEmpty()) {
+                        IconButton(onClick = { Voice.speakAgain(context, item.text) }) {
+                            Icon(painterResource(R.drawable.ic_volume_up), contentDescription = "Speak again", modifier = Modifier.size(20.dp))
+                        }
                     }
                     // DarkProof: flag the answer (Play's generative-AI policy), without leaving the app.
                     // Play build only: the Private edition (GitHub) reports nothing to anyone.

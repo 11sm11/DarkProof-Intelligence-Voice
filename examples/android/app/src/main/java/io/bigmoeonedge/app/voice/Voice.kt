@@ -130,6 +130,11 @@ object Voice {
     private var waiting: List<String> = emptyList()
     /** Whether the last of [waiting] ends the turn (false while a streamed reply is still being written). */
     private var waitingFinal = true
+    /** DarkProof voice: Speak again: what waits for the engine was asked for by hand. */
+    private var waitingAgain = false
+    // DarkProof voice: Speak again: the utterance being read (or waiting) was asked for by hand, so it neither
+    // needs replies read aloud to be on, nor ends a turn for call mode; [againId] its last chunk.
+    private var againId = ""
     @Volatile private var lastUtterance = ""
     // DarkProof voice: streamed output. The last chunk queued while the reply was still being written, and whether it has been read.
     private val utterLock = Any()
@@ -485,6 +490,12 @@ object Voice {
 
     /** An utterance was read or failed: the last one of the turn ends it; the last streamed one is remembered as played. */
     private fun utteranceEnded(id: String?) {
+        // DarkProof voice: Speak again ends by itself, without ending a turn for call mode.
+        if (id != null && id == againId) {
+            againId = ""
+            _speaking.value = false
+            return
+        }
         val end = synchronized(utterLock) {
             if (id != null && id == lastStreamId) streamPlayed = true
             id == lastUtterance
@@ -499,7 +510,11 @@ object Voice {
             val fin = waitingFinal
             waiting = emptyList()
             waitingFinal = true
-            if (queued.isNotEmpty() && _enabled.value) speak(queued, last = fin)
+            val manual = waitingAgain
+            waitingAgain = false
+            if (queued.isNotEmpty() && (_enabled.value || manual)) {
+                speak(queued, last = fin, manual = manual)
+            }
         } else {
             // No fallback to another engine: the voice stays silent and the rest of the app is unaffected.
             ttsReady = false
@@ -518,14 +533,18 @@ object Voice {
      * streamed output: [append] adds them all behind what is queued; [last] false means more of the
      * turn is still to come, so the last chunk does not end it.
      */
-    private fun speak(chunks: List<String>, append: Boolean = false, last: Boolean = true) {
+    private fun speak(chunks: List<String>, append: Boolean = false, last: Boolean = true, manual: Boolean = false) {
         // DarkProof voice: call mode hears of a turn with nothing to read, or no voice to read it.
-        if (chunks.isEmpty()) { if (last) turnDone(); return }
-        if (ttsFailed) { if (last) turnDone("${ttsName(_ttsEngine.value)} is not installed or not enabled."); return }
+        if (chunks.isEmpty()) { if (last && !manual) turnDone(); return }
+        if (ttsFailed) {
+            if (last && !manual) turnDone("${ttsName(_ttsEngine.value)} is not installed or not enabled.")
+            return
+        }
         val t = tts
         if (t == null || !ttsReady) {
             waiting = if (append) waiting + chunks else chunks
             waitingFinal = last
+            waitingAgain = manual
             ensureTts()
             return
         }
@@ -534,15 +553,32 @@ object Voice {
         chunks.forEachIndexed { i, chunk ->
             val id = "darkproof-$stamp-$i"
             if (i == chunks.lastIndex) {
-                if (last) lastUtterance = id else synchronized(utterLock) { lastStreamId = id; streamPlayed = false }
+                if (manual) againId = id
+                else if (last) lastUtterance = id else synchronized(utterLock) { lastStreamId = id; streamPlayed = false }
             }
             t.speak(chunk, if (i == 0 && !append) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, id)
         }
     }
 
+    /**
+     * DarkProof voice: Speak again, from an answer's speaker icon. Reads [markdown] aloud through the
+     * chosen voice output, cleaned as a reply is ([speakable]), stopping anything being read now.
+     * Works whether or not replies are read aloud on their own; a call in progress is left as it is.
+     */
+    fun speakAgain(ctx: Context, markdown: String) {
+        if (appCtx == null) appCtx = ctx.applicationContext
+        pending?.cancel()
+        stopSpeaking()
+        val chunks = speakable(markdown)
+        if (chunks.isEmpty()) return
+        ttsFailed = false
+        speak(chunks, manual = true)
+    }
+
     /** Silence now, and the queue cleared. */
     fun stopSpeaking() {
         waiting = emptyList()
+        waitingAgain = false
         waitingFinal = true
         // DarkProof voice: streamed output: what was queued is gone, and this turn is not streamed again.
         streamHalt = Chat.state.value.let { st -> st.items.lastOrNull { it.kind == ChatItem.KIND_USER }?.id ?: "" }
