@@ -64,8 +64,13 @@ class Api(private val baseUrl: String, private val apiKey: String) : Conversatio
 
     // A load answers once it is under way, but first unloads the model and, in auto mode, measures
     // the phone; an unload waits out a load in progress. Minutes, not seconds, on a large model.
-    fun load(modelPath: String? = null): JSONObject =
-        send("POST", "/api/session/load", if (modelPath == null) null else JSONObject().put("model", modelPath), SLOW_MS)
+    fun load(modelPath: String? = null, mmproj: String? = null): JSONObject {
+        // DarkProof: [mmproj] is the model's vision file choice (data/VisionChoice.kt); null sends none.
+        val body = JSONObject()
+        if (modelPath != null) body.put("model", modelPath)
+        if (mmproj != null) body.put("mmproj", mmproj)
+        return send("POST", "/api/session/load", if (body.length() == 0) null else body, SLOW_MS)
+    }
 
     fun unload(): JSONObject = send("POST", "/api/session/unload", null, SLOW_MS)
     fun cancel(): JSONObject = send("POST", "/api/cancel", null, QUICK_MS)

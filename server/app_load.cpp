@@ -34,6 +34,12 @@ PlanOutcome App::measure_plan(const EngineHost::LoadJob & job) {
     // here first: a plan made without it would size the cache into the projector's bytes.
     // dt:srv.load.projector
     if (cfg.mmproj.empty()) cfg.mmproj = lib.projector_for(cfg.model_path);
+    // DarkProof: a projector chosen for this load, or none, beats the pairing and a named {mmproj}.
+    {
+        std::lock_guard<std::mutex> lk(vision_m);
+        if (vision_mode == 1) cfg.mmproj.clear();
+        else if (vision_mode == 2) cfg.mmproj = vision_path;
+    }
     pair_draft(cfg, /*weigh*/ true);
     RoutingTrace kept;
     const bool have = routing.load(cfg.model_path, kept);
@@ -247,6 +253,12 @@ RunConfig App::effective_config(const RunConfig & requested) {
     // The projector beside the model, unless one was named: a model whose folder holds its
     // mmproj file reads images with nothing set.
     if (effective.mmproj.empty()) effective.mmproj = lib.projector_for(requested.model_path);
+    // DarkProof: as in measure_plan, a chosen projector or none wins.
+    {
+        std::lock_guard<std::mutex> lk(vision_m);
+        if (vision_mode == 1) effective.mmproj.clear();
+        else if (vision_mode == 2) effective.mmproj = vision_path;
+    }
     settle(effective);
     return effective;
 }

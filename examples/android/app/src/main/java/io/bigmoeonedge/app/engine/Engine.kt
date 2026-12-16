@@ -856,7 +856,12 @@ object Engine {
         cancelIdleUnload()
         _state.update { it.copy(crashNote = null) }
         try {
-            api.load(modelPath)
+            // DarkProof: send the vision file picked for the model this load opens (the one named, or
+            // for a reload the loaded one, else the one the settings name).
+            val ctx = appContext
+            val target = modelPath ?: _state.value.info?.model?.path?.ifEmpty { null }
+                ?: runCatching { api.config().optJSONObject("values")?.optString("model") }.getOrNull()?.ifEmpty { null }
+            api.load(modelPath, if (ctx != null && target != null) io.bigmoeonedge.app.data.VisionChoice.get(ctx, target) else null)
         } catch (e: ApiException) {
             if (e.code != ApiException.CODE_STOPPED) throw e
         }

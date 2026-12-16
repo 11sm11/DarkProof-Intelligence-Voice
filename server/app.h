@@ -55,6 +55,12 @@ struct App {
     // One load at a time, from "unload the old model" to "the loader has the new one": a second
     // request waits its turn instead of planning for a machine the first is still changing.
     std::mutex load_m;
+    // DarkProof: the projector a load request chose (POST /api/session/load "mmproj"), kept in memory
+    // only and set again by each such request: 0 automatic (pair by name as before), 1 none (text
+    // only, no pairing), 2 the file in vision_path, used even when its name differs from the model's.
+    std::mutex vision_m;
+    int vision_mode = 0;
+    std::string vision_path;
     PlanOutcome last_plan;
     // The plan the loaded model runs with, made on a quiet machine by the last auto load. Kept apart
     // from last_plan: a plan measured by hand with that model resident is a different, pessimistic

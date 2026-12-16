@@ -28,20 +28,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.bigmoeonedge.app.data.CatalogEntry
-import io.bigmoeonedge.app.data.DiscoveredModel
-import io.bigmoeonedge.app.data.ModelCheck
-import io.bigmoeonedge.app.data.discoveredNotInCatalog
-import io.bigmoeonedge.app.data.offeredEntries
 import io.bigmoeonedge.app.data.FileRole
 import io.bigmoeonedge.app.data.LibraryRow
 import io.bigmoeonedge.app.data.ModelDownloader
 import io.bigmoeonedge.app.data.ModelManager
 import io.bigmoeonedge.app.data.RowState
+import io.bigmoeonedge.app.data.VisionChoice
 import io.bigmoeonedge.app.data.formatBytes
 import io.bigmoeonedge.app.data.libraryRows
 import io.bigmoeonedge.app.data.resumeLabel
 import io.bigmoeonedge.app.data.visionFileMissing
-import io.bigmoeonedge.app.engine.Advisor
 import io.bigmoeonedge.app.engine.Engine
 import io.bigmoeonedge.app.engine.LocalModel
 import kotlinx.coroutines.Dispatchers
@@ -55,9 +51,7 @@ import java.util.Locale
 private data class DeleteTarget(val title: String, val files: List<File>, val serverName: String?)
 
 /**
- * Models: first the search of Hugging Face; then "For this phone", the catalog and the models the
- * server found at its sources, each checked against this phone (data/Advisor.kt, as the web UI's
- * advisor); then the person's own models, merged with the catalog by file (docs/screens.md, "Models";
+ * Models: first the person's own models, merged with the catalog by file (docs/screens.md, "Models";
  * data/Library.kt), each row with its one state and primary action; then a direct link or a file on
  * the phone. The server lists every place a model can sit; the app does the transfers. Loading is one
  * tap; with auto-plan on, the engine measures the phone and chooses the run before it loads.
@@ -127,47 +121,9 @@ fun ModelsScreen(modifier: Modifier = Modifier, onOpenChat: () -> Unit = {}) {
     // Nothing here, nothing coming and nothing loaded from elsewhere: the screen is the three steps to a first model.
     val empty = models != null && yours.isEmpty() && companions.isEmpty() && strays.isEmpty() && loadedPath == null
     val canLoad = engine.serverUp && !engine.loading
-
-    // "For this phone": the catalog, then what the server found at its sources (asked again on its
-    // `discover` event), each checked by the server. Speeds are priced from the phone's measurement
-    // and set right by the answers it timed: a new measurement or a finished answer asks again.
-    val checks by Advisor.checks.collectAsStateWithLifecycle()
-    val discovered by Advisor.discovered.collectAsStateWithLifecycle()
-    // DarkProof: online only once allowed (Advisor.online: at once in the Play edition, after a tap in the Private one).
-    val online by Advisor.online.collectAsStateWithLifecycle()
-    LaunchedEffect(engine.serverUp, engine.discoverSeq, online) { if (engine.serverUp && online) Advisor.discover() }
-    val catalog = models?.catalog.orEmpty()
-    val found = remember(catalog, discovered) { discoveredNotInCatalog(catalog, discovered).associateBy { it.id } }
-    val offered = remember(catalog, discovered) { offeredEntries(catalog, discovered) }
-    val measuredKey = engine.plan?.takeIf { it.available && !it.none }?.let { "${it.model}|${engine.turnsDone}" }.orEmpty()
-    LaunchedEffect(measuredKey, offered, engine.serverUp, online) {
-        Advisor.measuredAs(measuredKey)
-        if (engine.serverUp && online) Advisor.want(offered.map { it.id })
-    }
-    val rowByEntry = remember(rows) { rows.filter { it.entry != null }.associateBy { it.entry!!.id } }
-    var getting by remember { mutableStateOf<Set<String>>(emptySet()) }
-    // A found family is added as the variant its check picked for this phone (the one shown before the
-    // check answers), at the commit it was found at, then downloaded as every entry is.
-    fun getFound(m: DiscoveredModel, check: ModelCheck?) = scope.launch {
-        getting = getting + m.id
-        Engine.discoverAdd(m, check?.picked?.name ?: m.name)
-            .mapCatching { added(it) }
-            .onFailure { say("${m.title}: ${it.message ?: "download failed to start"}") }
-        getting = getting - m.id
-    }
-    val advisorAction: @Composable (String, ModelCheck?) -> Unit = { id, check ->
-        AdvisorAction(
-            row = rowByEntry[id],
-            entry = catalog.firstOrNull { it.id == id },
-            found = found[id],
-            busy = id in getting,
-            canLoad = canLoad,
-            progress = { e -> ModelDownloader.entryProgress(context, e, progress) },
-            onLoad = { path -> scope.launch { Engine.load(path).onFailure { say(it.message ?: "load failed") } } },
-            onDownload = { download(it) },
-            onGetFound = { m -> getFound(m, check) },
-        )
-    }
+    // DarkProof: the projectors on the phone, by their header role, and each model's saved vision file choice.
+    val projectors = remember(companions) { companions.filter { it.role == "projector" } }
+    var visionRev by remember { mutableStateOf(0) }
 
     fun askDelete(title: String, m: LocalModel, serverName: String?) {
         val files = m.files.map(::File)
@@ -246,6 +202,9 @@ fun ModelsScreen(modifier: Modifier = Modifier, onOpenChat: () -> Unit = {}) {
                     onDeletePartial = { e -> scope.launch { Engine.deletePartial(e.id).onFailure { say(it.message ?: "could not delete the partial download") } } },
                     onDelete = r.local?.takeIf { m -> r.deleteName != null || ModelManager.canDelete(m.files.map(::File)) }?.let { m -> { askDelete(r.title, m, r.deleteName) } },
                     onForget = { e -> scope.launch { Engine.removeAdded(e.id).onFailure { say(it.message ?: "could not forget it") } } },
+                    projectors = projectors,
+                    visionRev = visionRev,
+                    onVision = { path, choice -> VisionChoice.set(context, path, choice); visionRev++ },
                 )
             }
 
@@ -261,25 +220,11 @@ fun ModelsScreen(modifier: Modifier = Modifier, onOpenChat: () -> Unit = {}) {
                         ),
                     )
                     HuggingFaceSection(onAdded = added)
-                    if (offered.isNotEmpty()) {
-                        HorizontalDivider()
-                        Section("For this phone")
-                        AdvisorSection(offered, checks, advisorAction, online = online, onGoOnline = { Advisor.goOnline() })
-                    }
                     Text("Or a direct link to a gguf", fontWeight = FontWeight.Medium, fontSize = 14.sp)
                     LinkImport(onAdded = { e -> startEntry(e) })
                     OutlinedButton(shape = Corner, onClick = { import.pick() }, modifier = Modifier.fillMaxWidth()) { Text("Or pick a gguf on the phone") }
                 }
                 else -> {
-                    // Any model on the site, first: the list below is what this phone is offered, never all there is.
-                    Section("Search any model on Hugging Face")
-                    HuggingFaceSection(onAdded = added)
-                    if (offered.isNotEmpty()) {
-                        HorizontalDivider()
-                        Section("For this phone")
-                        AdvisorSection(offered, checks, advisorAction, online = online, onGoOnline = { Advisor.goOnline() })
-                    }
-                    HorizontalDivider()
                     Section("Your models")
                     yours.forEach { rowView(it) }
                     strays.forEach { (name, p) -> DownloadProgress(p, onCancel = { ModelDownloader.cancel(context, name) }) }
@@ -290,6 +235,9 @@ fun ModelsScreen(modifier: Modifier = Modifier, onOpenChat: () -> Unit = {}) {
                                 ?.let { { askDelete(m.name, m, serverDeleteName(m, models.modelsDir)) } })
                         }
                     }
+                    HorizontalDivider()
+                    Section("Search any model on Hugging Face")
+                    HuggingFaceSection(onAdded = added)
                     HorizontalDivider()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Any other model", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
@@ -412,6 +360,10 @@ private fun ModelRow(
     onDeletePartial: (CatalogEntry) -> Unit,
     onDelete: (() -> Unit)?,
     onForget: (CatalogEntry) -> Unit,
+    /** DarkProof: the projectors on the phone, and the model's saved vision file choice (see [VisionFileChoice]). */
+    projectors: List<LocalModel> = emptyList(),
+    visionRev: Int = 0,
+    onVision: (String, String) -> Unit = { _, _ -> },
 ) {
     val e = r.entry
     val m = r.local
@@ -453,6 +405,9 @@ private fun ModelRow(
             }
         }
         if (failure != null) Text("Download failed: $failure", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+        if (m != null && (r.state == RowState.ON_DEVICE || r.state == RowState.LOADED)) {
+            VisionFileChoice(m.path, projectors, visionRev, onVision)
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
                 r.state == RowState.LOADED && m != null -> {
@@ -485,41 +440,25 @@ private fun ModelRow(
 }
 
 /**
- * A row of "For this phone"'s one action, by the state the library gives its entry: Loaded, Load, the
- * share downloaded, or Get (Resume for a stopped download). A found family's Get adds the variant
- * the check picked, then downloads it.
+ * DarkProof: "Vision file" on a model's row: Automatic (the server pairs the projector by name, as
+ * before), None (text only), or one of the projectors on the phone, listed by file name. The pick is
+ * saved for this model and sent with its next Load or Reload.
  */
 @Composable
-private fun AdvisorAction(
-    row: LibraryRow?,
-    entry: CatalogEntry?,
-    found: DiscoveredModel?,
-    busy: Boolean,
-    canLoad: Boolean,
-    progress: (CatalogEntry) -> ModelDownloader.Progress?,
-    onLoad: (String) -> Unit,
-    onDownload: (CatalogEntry) -> Unit,
-    onGetFound: (DiscoveredModel) -> Unit,
+private fun VisionFileChoice(
+    modelPath: String,
+    projectors: List<LocalModel>,
+    visionRev: Int,
+    onVision: (String, String) -> Unit,
 ) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val local = row?.local
-    when {
-        row?.state == RowState.LOADED -> Text("Loaded", fontSize = 13.sp, color = muted)
-        row?.state == RowState.ON_DEVICE && local != null ->
-            Button(shape = Corner, colors = primaryButtonColors(), onClick = { onLoad(local.path) }, enabled = canLoad) { Text("Load") }
-        row?.state == RowState.ON_DEVICE -> Text("On this phone", fontSize = 13.sp, color = muted)
-        row?.state == RowState.DOWNLOADING -> {
-            val p = entry?.let(progress)
-            Text(
-                if (p != null && p.totalBytes > 0) "${(100 * p.downloadedBytes / p.totalBytes).coerceIn(0, 100)}%" else "Downloading",
-                fontSize = 13.sp, color = muted,
-            )
-        }
-        found != null -> Button(shape = Corner, colors = primaryButtonColors(), onClick = { onGetFound(found) }, enabled = !busy) { Text("Get") }
-        entry != null -> Button(shape = Corner, colors = primaryButtonColors(), onClick = { onDownload(entry) }) {
-            Text(if (entry.partial) "Resume" else "Get")
-        }
-    }
+    val context = LocalContext.current
+    val choice = remember(modelPath, visionRev) { VisionChoice.get(context, modelPath) }
+    // A saved projector no longer on the phone stays listed, so the row still shows what is picked.
+    val gone = listOfNotNull(choice.takeIf { it != VisionChoice.AUTO && it != VisionChoice.NONE && projectors.none { p -> p.path == it } })
+    val paths = projectors.map { it.path } + gone
+    val values = listOf(VisionChoice.AUTO, VisionChoice.NONE) + paths
+    val labels = listOf("Automatic", "None") + paths.map { it.substringAfterLast('/') }
+    LabeledDropdown("Vision file", labels, values.indexOf(choice).coerceAtLeast(0)) { i -> onVision(modelPath, values[i]) }
 }
 
 /** A file that goes with a model and is not one (a projector, a draft head): what it is, and Delete. */

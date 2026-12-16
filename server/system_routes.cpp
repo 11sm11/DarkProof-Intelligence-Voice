@@ -132,6 +132,29 @@ void register_system_routes(httplib::Server & svr, App & app) {
             app.store.apply(json{{param_key::model, model}}, {});
             app.publish_config();
         }
+        // DarkProof: optional "mmproj": "" for the automatic pairing, "none" for no projector, or the
+        // path of the projector to use. A request without it (the web UI, an older app) pairs as before.
+        {
+            int mode = 0;
+            std::string chosen;
+            if (body.contains("mmproj")) {
+                if (!body["mmproj"].is_string()) return send_error(res, 400, "mmproj must be a path string");
+                const std::string v = body["mmproj"].get<std::string>();
+                if (v == "none") {
+                    mode = 1;
+                } else if (!v.empty()) {
+                    json path;
+                    std::string why;
+                    if (!app.model_path_for(req, body["mmproj"], path, why))
+                        return send_error(res, 403, why, "outside_models_dir");
+                    mode = 2;
+                    chosen = path.get<std::string>();
+                }
+            }
+            std::lock_guard<std::mutex> lk(app.vision_m);
+            app.vision_mode = mode;
+            app.vision_path = chosen;
+        }
         const std::string err = app.load_current();
         // dt:srv.load.stopped-code
         if (err == k_load_stopped) return send_error(res, 400, err, error_code::stopped);
