@@ -26,6 +26,7 @@ object Tools {
         if (ctx != null && on(ToolPrefs.LOCATION) && PhoneTools.hasLocation(ctx)) out.put(GET_LOCATION)
         if (ctx != null && on(ToolPrefs.CALENDAR) && PhoneTools.hasCalendar(ctx)) out.put(CALENDAR)
         if (ctx != null && on(ToolPrefs.CLIPBOARD)) out.put(CLIPBOARD)
+        if (ctx != null && on(ToolPrefs.YOUTUBE_CAPTIONS)) out.put(YOUTUBE_CAPTIONS.schema())
         if (on(ToolPrefs.CUSTOM)) {
             out.put(TOOL_CATALOG).put(INSTALL_TOOL).put(CREATE_TOOL)
             if (ctx != null) CustomTools.all(ctx).filter { it.enabled }.forEach { out.put(it.schema()) }
@@ -47,6 +48,12 @@ object Tools {
             "tool_catalog" -> CustomTools.catalog(args.optString("query"))
             "install_tool" -> ctx?.let { CustomTools.install(it, args.optString("url")) } ?: ToolResult(false, "Error: no storage here")
             "create_tool" -> ctx?.let { CustomTools.create(it, args) } ?: ToolResult(false, "Error: no storage here")
+            YOUTUBE_CAPTIONS.name ->
+                if (ctx != null && ToolPrefs.on(ctx, ToolPrefs.YOUTUBE_CAPTIONS)) ScriptRunner.run(YOUTUBE_CAPTIONS, args)
+                else {
+                    val t = ctx?.let { CustomTools.get(it, name) } ?: return ToolResult(false, "Error: there is no tool $name")
+                    ScriptRunner.run(t, args)
+                }
             else -> {
                 val t = ctx?.let { CustomTools.get(it, name) } ?: return ToolResult(false, "Error: there is no tool $name")
                 ScriptRunner.run(t, args)
@@ -131,5 +138,34 @@ object Tools {
             .put("hosts", JSONObject().put("type", "array").put("items", JSONObject().put("type", "string")).put("description", "Hosts it may call, like api.example.com"))
             .put("code", prop("string", "The JavaScript")),
         "name", "description", "code",
+    )
+
+    /**
+     * DarkProof v12: the built-in YouTube captions tool, from its JSON definition. Offered only when its own
+     * switch (ToolPrefs.YOUTUBE_CAPTIONS, off by default) is on, whatever the custom-tools switch says.
+     */
+    private val YOUTUBE_CAPTIONS = CustomTool.parse(
+        JSONObject(
+            """
+{
+  "name": "youtube_captions",
+  "description": "Transcript (captions) of a YouTube video, as plain text with [m:ss] timestamps. Give a YouTube link or the 11-character video id; optionally a caption language code such as en, es or de.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "video": { "type": "string", "description": "YouTube URL (watch, youtu.be, shorts, embed) or the video id" },
+      "language": { "type": "string", "description": "Caption language code, e.g. en (optional; default: English if present, else the first track)" }
+    },
+    "required": ["video"]
+  },
+  "hosts": ["youtube.com"],
+  "code": "function videoId(s) {\n  s = String(s || '').trim();\n  if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;\n  var m = s.match(/(?:v=|\\/shorts\\/|\\/embed\\/|\\/live\\/|youtu\\.be\\/)([A-Za-z0-9_-]{11})/);\n  return m ? m[1] : null;\n}\nfunction decode(t) {\n  return t.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')\n    .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\").replace(/&#(\\d+);/g, function (_, n) { return String.fromCharCode(+n); });\n}\nfunction stamp(sec) {\n  sec = Math.floor(sec); var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;\n  var mm = (h && m < 10 ? '0' : '') + m;\n  return (h ? h + ':' : '') + mm + ':' + (s < 10 ? '0' : '') + s;\n}\nfunction run(args) {\n  var id = videoId(args.video);\n  if (!id) return 'Error: not a YouTube link or video id: ' + args.video;\n  var page = http.get('https://www.youtube.com/watch?v=' + id + '&hl=en');\n  if (!page.ok) return 'Error: YouTube answered HTTP ' + page.status + ' for ' + id;\n  var m = page.body.match(/\"captionTracks\":(\\[.*?\\])/);\n  if (!m) return 'Error: no captions found for ' + id + ' (none published, or YouTube did not return the player data).';\n  var tracks;\n  try { tracks = JSON.parse(m[1]); } catch (e) { return 'Error: could not read the caption list for ' + id; }\n  if (!tracks.length) return 'Error: no captions for ' + id;\n  var want = String(args.language || '').toLowerCase(), track = null, i;\n  if (want) for (i = 0; i < tracks.length; i++) if (String(tracks[i].languageCode).toLowerCase().indexOf(want) === 0) { track = tracks[i]; break; }\n  if (!track) for (i = 0; i < tracks.length; i++) if (tracks[i].languageCode === 'en' && tracks[i].kind !== 'asr') { track = tracks[i]; break; }\n  if (!track) for (i = 0; i < tracks.length; i++) if (String(tracks[i].languageCode).indexOf('en') === 0) { track = tracks[i]; break; }\n  if (!track) track = tracks[0];\n  var url = String(track.baseUrl).replace(/\\\\u0026/g, '&') + '&fmt=json3';\n  var cap = http.get(url);\n  if (!cap.ok) return 'Error: captions answered HTTP ' + cap.status;\n  var data;\n  try { data = JSON.parse(cap.body); } catch (e) { return 'Error: captions were not in the expected format (empty or blocked).'; }\n  var lines = [];\n  (data.events || []).forEach(function (ev) {\n    if (!ev.segs) return;\n    var text = decode(ev.segs.map(function (g) { return g.utf8 || ''; }).join('')).replace(/\\s+/g, ' ').trim();\n    if (text) lines.push('[' + stamp((ev.tStartMs || 0) / 1000) + '] ' + text);\n  });\n  if (!lines.length) return 'Error: the caption track for ' + id + ' was empty.';\n  var langs = tracks.map(function (t) { return t.languageCode + (t.kind === 'asr' ? ' (auto)' : ''); }).join(', ');\n  return 'Video ' + id + ', captions: ' + track.languageCode + (track.kind === 'asr' ? ' (auto-generated)' : '') + '. Available: ' + langs + '\\n' + lines.join('\\n');\n}\n",
+  "version": 1,
+  "source": "written by hand",
+  "enabled": true
+}
+            """,
+        ),
+        "built in",
     )
 }

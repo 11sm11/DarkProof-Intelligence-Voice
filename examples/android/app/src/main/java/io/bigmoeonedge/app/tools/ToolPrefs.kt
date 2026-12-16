@@ -18,6 +18,8 @@ object ToolPrefs {
     const val CALENDAR = "calendar"
     const val CLIPBOARD = "clipboard"
     const val CUSTOM = "custom"
+    /** DarkProof v12: the built-in YouTube captions tool; off by default (not in DEFAULTS). */
+    const val YOUTUBE_CAPTIONS = "youtube_captions"
 
     /**
      * On by default: what reads nothing personal. The rest waits for the person. In the Private

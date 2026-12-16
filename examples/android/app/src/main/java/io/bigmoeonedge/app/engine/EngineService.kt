@@ -2,6 +2,7 @@ package io.bigmoeonedge.app.engine
 
 import android.app.Notification
 import android.app.NotificationChannel
+import android.app.PendingIntent
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
@@ -10,6 +11,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.system.Os
 import android.util.Log
+import io.bigmoeonedge.app.MainActivity
 import io.bigmoeonedge.app.data.AppPrefs
 import io.bigmoeonedge.app.data.EngineLog
 import io.bigmoeonedge.app.data.ModelManager
@@ -338,6 +340,13 @@ class EngineService : Service() {
             .setContentTitle("DarkProof Intelligence")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    this, 0,
+                    Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            )
             .setOngoing(true)
             .build()
     }

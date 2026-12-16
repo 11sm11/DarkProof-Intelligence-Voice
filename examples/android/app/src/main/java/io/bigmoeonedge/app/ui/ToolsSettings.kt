@@ -27,6 +27,7 @@ import io.bigmoeonedge.app.tools.CustomTools
 import io.bigmoeonedge.app.tools.PhoneTools
 import io.bigmoeonedge.app.tools.ToolApprovals
 import io.bigmoeonedge.app.tools.ToolPrefs
+import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Date
 
@@ -111,6 +112,14 @@ fun ToolsSection(open: Boolean, onToggle: () -> Unit) {
         Hint("Photos: attach one or take a picture in the chat; a model that can see reads it.")
 
         HorizontalDivider(color = tokens.line)
+        Text("YouTube", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        SwitchRow(
+            "YouTube captions",
+            "The transcript of a YouTube video, when you give the model a link. Built in, off until you switch it on; reads youtube.com.",
+            remember(tick) { ToolPrefs.on(ctx, ToolPrefs.YOUTUBE_CAPTIONS) },
+        ) { ToolPrefs.setOn(ctx, ToolPrefs.YOUTUBE_CAPTIONS, it) }
+
+        HorizontalDivider(color = tokens.line)
         Text("Tools the model adds", fontWeight = FontWeight.Bold, fontSize = 14.sp)
         val custom = remember(tick) { ToolPrefs.on(ctx, ToolPrefs.CUSTOM) }
         SwitchRow(
@@ -121,7 +130,35 @@ fun ToolsSection(open: Boolean, onToggle: () -> Unit) {
         val list = remember(toolsTick) { CustomTools.all(ctx) }
         if (list.isEmpty()) Hint("None yet. Ask for something no tool covers, like \"what's the gold price\", and the model can add one.")
         list.forEach { t -> CustomToolRow(t) }
+        ImportToolButton()
     }
+}
+
+/**
+ * DarkProof: Settings > Tools: "Import tool" picks a tool's JSON file with the system file picker
+ * and saves it into the private tools folder, checked like a tool the model writes (CustomTool.parse
+ * and ScriptRunner.check). Saved with CustomTools.save, it is listed and offered from the next message.
+ */
+@Composable
+private fun ImportToolButton() {
+    val ctx = LocalContext.current
+    var message by remember { mutableStateOf("") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        message = try {
+            val text = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                ?: throw IllegalArgumentException("the file could not be read")
+            val o = runCatching { JSONObject(text) }.getOrElse { throw IllegalArgumentException("the file is not a tool's JSON definition") }
+            val t = CustomTool.parse(o, "imported from a file")
+            io.bigmoeonedge.app.tools.ScriptRunner.check(t.code)?.let { throw IllegalArgumentException(it) }
+            CustomTools.save(ctx, t.copy(added = if (t.added > 0) t.added else System.currentTimeMillis()))
+            "Imported the tool ${t.name}."
+        } catch (e: Exception) {
+            "Not imported: ${e.message ?: e.javaClass.simpleName}."
+        }
+    }
+    TextButton(onClick = { picker.launch(arrayOf("application/json")) }, shape = Corner) { Text("Import tool") }
+    if (message.isNotEmpty()) Hint(message)
 }
 
 @Composable
