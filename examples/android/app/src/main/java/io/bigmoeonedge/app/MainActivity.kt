@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.SolidColor
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -54,6 +55,8 @@ import io.bigmoeonedge.app.ui.ChatNav
 import io.bigmoeonedge.app.ui.BmoeTheme
 import androidx.compose.foundation.layout.Column
 import io.bigmoeonedge.app.ui.ChatScreen
+import io.bigmoeonedge.app.ui.ExitConfirmDialog
+import io.bigmoeonedge.app.ui.exitApp
 import io.bigmoeonedge.app.ui.EngineStatusLine
 import io.bigmoeonedge.app.ui.SetupScreen
 import io.bigmoeonedge.app.data.Setup
@@ -73,10 +76,32 @@ import io.bigmoeonedge.app.voice.Voice
  */
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        /** Set by the engine notification's Exit button: open with the exit confirmation showing. */
+        const val EXTRA_CONFIRM_EXIT = "confirm_exit"
+    }
+
     private val requestNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    // Exit from the engine notification: show the "Exiting application" confirmation over any screen.
+    private val confirmExit = mutableStateOf(false)
+
+    private fun takeConfirmExit(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_CONFIRM_EXIT, false) == true) {
+            intent.removeExtra(EXTRA_CONFIRM_EXIT)
+            confirmExit.value = true
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takeConfirmExit(intent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        takeConfirmExit(intent)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -90,6 +115,12 @@ class MainActivity : ComponentActivity() {
             val theme by AppPrefs.theme(this).collectAsStateWithLifecycle()
             BmoeTheme(AppPrefs.paletteFor(theme, isSystemInDarkTheme())) {
                 Surface(color = MaterialTheme.colorScheme.background) { Root() }
+                if (confirmExit.value) {
+                    ExitConfirmDialog(
+                        onDismiss = { confirmExit.value = false },
+                        onExit = { confirmExit.value = false; exitApp(this) },
+                    )
+                }
             }
         }
     }

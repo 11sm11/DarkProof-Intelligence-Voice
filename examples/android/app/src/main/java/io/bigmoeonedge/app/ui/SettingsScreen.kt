@@ -543,10 +543,13 @@ private fun Swatch(p: Palette) {
 @Composable
 private fun AppSettings(serverUp: Boolean) {
     val context = LocalContext.current
+    var confirmExit by remember { mutableStateOf(false) }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedButton(shape = Corner, onClick = { Engine.stop(context) }, enabled = serverUp, modifier = Modifier.weight(1f)) { Text("Stop engine") }
         OutlinedButton(shape = Corner, onClick = { Engine.start(context) }, enabled = !serverUp, modifier = Modifier.weight(1f)) { Text("Start engine") }
+        OutlinedButton(shape = Corner, onClick = { confirmExit = true }, modifier = Modifier.weight(1f)) { Text("Exit") }
     }
+    if (confirmExit) ExitConfirmDialog(onDismiss = { confirmExit = false }, onExit = { confirmExit = false; exitApp(context) })
 }
 
 /**

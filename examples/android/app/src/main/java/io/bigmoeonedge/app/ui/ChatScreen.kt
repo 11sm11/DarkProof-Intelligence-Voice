@@ -108,6 +108,8 @@ fun ChatScreen(modifier: Modifier = Modifier, nav: ChatNav) {
     var confirmDelete by remember { mutableStateOf<ConversationSummary?>(null) }
     var renaming by remember { mutableStateOf<ConversationSummary?>(null) }
     var showSystem by remember { mutableStateOf(false) }
+    var confirmExit by remember { mutableStateOf(false) }
+    val exitContext = LocalContext.current
     LaunchedEffect(Unit) { Chat.refreshConversations() }
 
     ModalNavigationDrawer(
@@ -226,6 +228,9 @@ fun ChatScreen(modifier: Modifier = Modifier, nav: ChatNav) {
                     if (chat.open != null) {
                         IconButton(onClick = { Chat.newConversation() }) { Icon(Icons.Filled.Add, contentDescription = Words.t("conversation.new")) }
                     }
+                    IconButton(onClick = { confirmExit = true }) {
+                        Icon(painterResource(R.drawable.ic_power), contentDescription = "Exit")
+                    }
                 },
                 colors = shellTopBarColors(),
             )
@@ -244,6 +249,7 @@ fun ChatScreen(modifier: Modifier = Modifier, nav: ChatNav) {
         )
     }
     if (showSystem) SystemPromptDialog(chat.open?.id, chat.system) { showSystem = false }
+    if (confirmExit) ExitConfirmDialog(onDismiss = { confirmExit = false }, onExit = { confirmExit = false; exitApp(exitContext) })
     renaming?.let { c ->
         var title by remember(c.id) { mutableStateOf(c.title) }
         AlertDialog(

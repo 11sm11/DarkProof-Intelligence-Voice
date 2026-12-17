@@ -9,6 +9,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import android.os.PowerManager
+import android.widget.RemoteViews
+import androidx.core.app.NotificationCompat
+import io.bigmoeonedge.app.R
 import android.system.Os
 import android.util.Log
 import io.bigmoeonedge.app.MainActivity
@@ -219,12 +222,17 @@ class EngineService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var wake: PowerManager.WakeLock? = null
     private var watcher: Job? = null
+    // Set by a stop: the watcher must not post the notification again after it was removed.
+    @Volatile private var stopping = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                stopping = true
+                watcher?.cancel()
+                watcher = null
                 Engine.serverStopping()
                 lifecycle { stopServer() }
                 releaseWake()
@@ -233,6 +241,7 @@ class EngineService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_RESTART -> {
+                stopping = false
                 startForeground(NOTIF_ID, notification("Restarting the engine…"))
                 Engine.serverStopping()
                 lifecycle {
@@ -242,6 +251,7 @@ class EngineService : Service() {
                 if (watcher == null) watcher = scope.launch { follow() }
             }
             else -> {
+                stopping = false
                 startForeground(NOTIF_ID, notification("Starting the engine…"))
                 lifecycle { startServer() }
                 if (watcher == null) watcher = scope.launch { follow() }
@@ -336,7 +346,22 @@ class EngineService : Service() {
     private fun notification(text: String): Notification {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Engine", NotificationManager.IMPORTANCE_LOW))
-        return Notification.Builder(this, CHANNEL)
+        // Exit on the notification: opens the app with the "Exiting application" confirmation.
+        val confirmExit = PendingIntent.getActivity(
+            this, 1,
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(MainActivity.EXTRA_CONFIRM_EXIT, true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val content = RemoteViews(packageName, R.layout.notification_engine).apply {
+            setTextViewText(R.id.notification_title, "Vocal MOE")
+            setTextViewText(R.id.notification_text, text)
+            setOnClickPendingIntent(R.id.notification_exit, confirmExit)
+        }
+        // A custom content view with the power button at its right end, inside the standard
+        // decoration; a plain action would be a button at the bottom instead.
+        return NotificationCompat.Builder(this, CHANNEL)
             .setContentTitle("Vocal MOE")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_download)
@@ -348,10 +373,14 @@ class EngineService : Service() {
                 ),
             )
             .setOngoing(true)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(content)
+            .setCustomBigContentView(content)
             .build()
     }
 
     private fun notify(text: String) {
+        if (stopping) return
         (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_ID, notification(text))
     }
 
