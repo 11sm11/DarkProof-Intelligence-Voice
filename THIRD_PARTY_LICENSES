@@ -35,6 +35,9 @@ own license, reproduced here as those licenses require.
   that runs the tools the model creates or installs in DarkProof's Android app. Mozilla Public
   License 2.0 (https://mozilla.org/MPL/2.0/). Its Source Code Form is available at
   https://github.com/mozilla/rhino/tree/Rhino1_7_15_Release.
+- PdfBox-Android 2.0.27.0 (com.tom-roush:pdfbox-android, a Gradle dependency, unmodified): reads
+  the text of a PDF attached in Vocal MOE's Android chat. A port of Apache PDFBox
+  (https://github.com/TomRoush/PdfBox-Android). Apache License 2.0 (the text in LICENSE).
 - The NVIDIA CUDA runtime and cuBLAS (libcudart, libcublas, libcublasLt; cudart64_12, cublas64_12
   and cublasLt64_12 on Windows), in the x86_64 Linux and Windows CUDA packs beside the CUDA
   backend module that links them. Redistributed as the NVIDIA CUDA Toolkit End User License

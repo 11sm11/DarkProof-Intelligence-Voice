@@ -73,8 +73,8 @@ android {
         targetSdk 36
         // DarkProof: its own version line; the engine's version is shown apart (Settings). Above
         // upstream's (103 at 0.56.0) so a test phone's earlier build updates in place.
-        versionCode 107
-        versionName 'beta 1.0'
+        versionCode 108
+        versionName 'beta 1.1'
         buildConfigField 'String', 'GIT_SHA', "\"${gitSha}\""
         ndk {
             // The engine ships as prebuilt arm64 binaries staged by build-android.ps1.
@@ -180,6 +180,8 @@ dependencies {
     // DarkProof: the sandbox the model's own tools run in (tools/Scripts.kt): an interpreter in
     // the app, no Android or Java access, which Play allows for code loaded at run time.
     implementation 'org.mozilla:rhino:1.7.15'
+    // Vocal MOE: PDF text extraction for files attached in the chat (Apache-2.0).
+    implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
 
     // Pure-Kotlin rules (the SSE parser, the chat protocol, the parameter table, the catalog
     // status, the conversation files) get JVM unit tests: ./gradlew testDevDebugUnitTest. The

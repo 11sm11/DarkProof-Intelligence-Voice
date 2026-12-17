@@ -51,6 +51,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.bigmoeonedge.app.R
 import io.bigmoeonedge.app.chat.Chat
 import io.bigmoeonedge.app.chat.ConversationSummary
+import io.bigmoeonedge.app.chat.DocumentFiles
+import io.bigmoeonedge.app.chat.FileAttachments
 import io.bigmoeonedge.app.chat.ImageAttachments
 import io.bigmoeonedge.app.chat.ImageDetailPrefs
 import io.bigmoeonedge.app.chat.ImageShrink
@@ -559,6 +561,14 @@ private fun Composer() {
     // across a process death: a few photos are more than a saved state may hold.
     var images by remember { mutableStateOf(listOf<String>()) }
     var imageError by remember { mutableStateOf("") }
+    // Vocal MOE: the file picked with "File", read into the labelled block that goes before the
+    // question (a text file, or a PDF's text); a scanned PDF goes as its pages, in [images].
+    var fileBlock by remember { mutableStateOf<String?>(null) }
+    var fileName by remember { mutableStateOf("") }
+    var fileNotice by remember { mutableStateOf("") }
+    var analyzing by remember { mutableStateOf(false) }
+    // Vocal MOE: the page images a scanned PDF put in [images], so removing its chip removes them.
+    var filePages by remember { mutableStateOf(listOf<String>()) }
     // DarkProof voice: why the microphone could not listen, under the image line.
     var voiceError by remember { mutableStateOf("") }
     // Where the camera writes: kept across the camera activity, which may have this one killed meanwhile.
@@ -602,6 +612,46 @@ private fun Composer() {
         }
     }
 
+    // Vocal MOE: the system file picker, for a text file or a PDF; no storage permission.
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            analyzing = true
+            imageError = ""
+            fileNotice = ""
+            val m = Engine.state.value.info?.model
+            // What the conversation holds already: the last answer's context use, when it is known.
+            val used = chat.items.asReversed().firstNotNullOfOrNull { chat.figures[it.id]?.summary?.optInt("n_past", -1)?.takeIf { n -> n >= 0 } } ?: -1
+            val budget = FileAttachments.charBudget(m?.nCtx ?: 0, used)
+            val slots = ImageAttachments.MAX_IMAGES - images.size
+            val longSide = ImageDetailPrefs.get(ctx).longSide
+            val result = withContext(Dispatchers.IO) {
+                DocumentFiles.read(ctx, uri, budget, m?.vision == true, slots, longSide)
+            }
+            when (result) {
+                is DocumentFiles.Result.Text -> {
+                    images = images - filePages.toSet()
+                    filePages = emptyList()
+                    fileBlock = result.block
+                    fileName = result.name
+                    if (result.truncated) fileNotice = "\"" + result.name + "\" was cut to fit the model's context."
+                }
+                is DocumentFiles.Result.Pages -> {
+                    images = (images - filePages.toSet()) + result.images
+                    filePages = result.images
+                    fileBlock = null
+                    fileName = result.name
+                    fileNotice = if (result.pagesTotal > result.images.size) {
+                        "\"" + result.name + "\" is a scanned PDF: its first ${result.images.size} of ${result.pagesTotal} pages go as images."
+                    } else {
+                        "\"" + result.name + "\" is a scanned PDF: its pages go as images."
+                    }
+                }
+                is DocumentFiles.Result.Error -> imageError = result.message
+            }
+            analyzing = false
+        }
+    }
+
     // The system photo picker: several at once, image types only, and no storage permission.
     val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(ImageAttachments.MAX_IMAGES)) { uris ->
         attach(uris)
@@ -631,12 +681,24 @@ private fun Composer() {
     // taken puts the words in the field, with the images, so nothing is lost. The typed prompt is left alone.
     fun sendHeard(text: String) {
         val attached = images
+        val file = fileBlock
+        val fileLabel = fileName
+        val notice = fileNotice
+        val pages = filePages
         images = emptyList()
         imageError = ""
-        Chat.send(text, attached) { ok ->
+        fileBlock = null
+        fileName = ""
+        fileNotice = ""
+        filePages = emptyList()
+        Chat.send(FileAttachments.compose(listOfNotNull(file), text), attached) { ok ->
             if (!ok) scope.launch {
                 prompt = text
                 images = attached
+                fileBlock = file
+                fileName = fileLabel
+                fileNotice = notice
+                filePages = pages
                 // DarkProof voice: a call ends when its words were not taken.
                 Call.hangUp()
             }
@@ -722,7 +784,7 @@ private fun Composer() {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 8.dp), minLines = 2, maxLines = 6,
                 )
             }
-            if (images.isNotEmpty()) {
+            if (images.isNotEmpty() || fileName.isNotEmpty()) {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -737,7 +799,28 @@ private fun Composer() {
                             ) { Icon(Icons.Filled.Close, contentDescription = Words.t("composer.image.remove"), Modifier.size(14.dp)) }
                         }
                     }
+                    // Vocal MOE: the file going with the next message, removed with its x.
+                    if (fileName.isNotEmpty()) {
+                        Surface(
+                            shape = Corner, color = tokens.surface2, border = BorderStroke(1.dp, tokens.line),
+                            modifier = Modifier.height(ComposerThumb),
+                        ) {
+                            Row(Modifier.padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(fileName, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
+                                IconButton(onClick = { images = images - filePages.toSet(); filePages = emptyList(); fileBlock = null; fileName = ""; fileNotice = "" }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Remove file", Modifier.size(14.dp))
+                                }
+                            }
+                        }
+                    }
                 }
+            }
+            // Vocal MOE: while a picked file is read, and a cut file or a scanned PDF's pages.
+            if (analyzing) {
+                Text("Analyzing document…", style = MaterialTheme.typography.bodySmall, color = tokens.muted, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 6.dp))
+            }
+            if (fileNotice.isNotEmpty()) {
+                Text(fileNotice, style = MaterialTheme.typography.bodySmall, color = tokens.muted, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 6.dp))
             }
             // While a model loads, the composer says when it can be used rather than that nothing is loaded.
             if (engine.loading) {
@@ -819,6 +902,13 @@ private fun Composer() {
                             enabled = imageWhy == null,
                             onClick = { more = false; capture() },
                         )
+                        // Vocal MOE: a text file or a PDF, for every model.
+                        DropdownMenuItem(
+                            text = { Text("File") },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_description), null) },
+                            enabled = !choose && !analyzing,
+                            onClick = { more = false; pickFile.launch(FileAttachments.PICKER_TYPES) },
+                        )
                         if (imageWhy != null) {
                             Text(
                                 imageWhy, style = MaterialTheme.typography.bodySmall, color = tokens.muted,
@@ -880,20 +970,32 @@ private fun Composer() {
                             } else {
                                 val text = prompt
                                 val attached = images
+                                val file = fileBlock
+                                val fileLabel = fileName
+                                val notice = fileNotice
+                                val pages = filePages
                                 prompt = ""
                                 images = emptyList()
                                 imageError = ""
+                                fileBlock = null
+                                fileName = ""
+                                fileNotice = ""
+                                filePages = emptyList()
                                 // Not taken: what was to go comes back, and the error card says why.
                                 // The store answers from its own thread; the screen's state is written on Main.
-                                Chat.send(text, attached, if (canThink) thinking else null) { ok ->
+                                Chat.send(FileAttachments.compose(listOfNotNull(file), text), attached, if (canThink) thinking else null) { ok ->
                                     if (!ok) scope.launch {
                                         prompt = text
                                         images = attached
+                                        fileBlock = file
+                                        fileName = fileLabel
+                                        fileNotice = notice
+                                        filePages = pages
                                     }
                                 }
                             }
                         },
-                        enabled = (prompt.isNotBlank() || (images.isNotEmpty() && !choose)) && engine.serverUp && !chat.sending &&
+                        enabled = (prompt.isNotBlank() || ((images.isNotEmpty() || fileBlock != null) && !choose)) && !analyzing && engine.serverUp && !chat.sending &&
                             decision?.running != true && (!choose || options.size >= 2),
                     ) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = if (choose) Words.t("choose.send") else Words.t("composer.send")) }
                 }
