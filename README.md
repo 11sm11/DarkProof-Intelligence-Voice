@@ -5,7 +5,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
   <img src="https://img.shields.io/badge/Android-10%2B%20·%20arm64-3ddc84" alt="Android 10+, arm64">
-  <img src="https://img.shields.io/badge/status-beta%201.12-orange" alt="Beta">
+  <img src="https://img.shields.io/badge/status-beta%201.13-orange" alt="Beta">
   <a href="https://github.com/Helldez/BigMoeOnEdge"><img src="https://img.shields.io/badge/fork%20of-BigMoeOnEdge-555" alt="Fork of BigMoeOnEdge"></a>
 </p>
 
@@ -26,9 +26,9 @@ searches the web and calls its tools; offline, the model and everything it knows
 the phone alone.
 
 <p align="center">
-  <a href="https://github.com/11sm11/Vocal-MOE/releases/download/beta-1.12/vocal-moe-beta-1.12.apk"><img src="https://img.shields.io/badge/Download-latest%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" height="44" alt="Download latest APK"></a>
+  <a href="https://github.com/11sm11/Vocal-MOE/releases/download/beta-1.13/vocal-moe-beta-1.13.apk"><img src="https://img.shields.io/badge/Download-latest%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" height="44" alt="Download latest APK"></a>
   <br>
-  <sub>Android 10+ · arm64 · <a href="https://github.com/11sm11/Vocal-MOE/releases/tag/beta-1.12">release notes</a></sub>
+  <sub>Android 10+ · arm64 · <a href="https://github.com/11sm11/Vocal-MOE/releases/tag/beta-1.13">release notes</a></sub>
 </p>
 
 > **Vocal MOE is a fork of [DarkProof Intelligence](https://github.com/actudoran8-source/DarkProof-Intelligence),
@@ -42,9 +42,9 @@ the phone alone.
 Vocal MOE adds voice to DarkProof Intelligence: talk to the AI and hear it answer, all from the chat screen.
 
 <p align="center">
-  <a href="https://github.com/11sm11/Vocal-MOE/releases/download/beta-1.12/vocal-moe-beta-1.12.apk"><img src="https://img.shields.io/badge/Download-Voice%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" height="44" alt="Download the Voice APK"></a>
+  <a href="https://github.com/11sm11/Vocal-MOE/releases/download/beta-1.13/vocal-moe-beta-1.13.apk"><img src="https://img.shields.io/badge/Download-Voice%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" height="44" alt="Download the Voice APK"></a>
   <br>
-  <sub>Pre-release · beta 1.12 · <a href="https://github.com/11sm11/Vocal-MOE/releases/tag/beta-1.12">release notes</a></sub>
+  <sub>Pre-release · beta 1.13 · <a href="https://github.com/11sm11/Vocal-MOE/releases/tag/beta-1.13">release notes</a></sub>
 </p>
 
 - **Read-aloud replies.** Tap the speaker to hear any answer spoken.
@@ -218,7 +218,8 @@ Every one of those calls appears as a card in the chat that you can open.
   384-dim ONNX embedding model and its `vocab.txt` there, then add PDFs and plain text files. They
   are indexed on the phone in SQLite with a quantized HNSW search, and when you ask a question the
   most relevant sections are added to the prompt with their sources, while the chat shows
-  "searching your documents" and then "found N relevant sections".
+  "searching your documents" and then "found N relevant sections". Searching your documents is off
+  by default, so chat is normal chat; turn on **Include documents** in the chat's + menu to search them.
 
 ### 🛡️ Privacy and safety
 - The model runs **on the phone**. Nothing you type is sent anywhere unless a tool you enabled
@@ -244,8 +245,8 @@ Every one of those calls appears as a card in the chat that you can open.
 
 > Vocal MOE is in **beta** and not on Google Play yet (closed testing comes first).
 
-**Download:** get [`vocal-moe-beta-1.12.apk`](https://github.com/11sm11/Vocal-MOE/releases/download/beta-1.12/vocal-moe-beta-1.12.apk)
-from the [latest release](https://github.com/11sm11/Vocal-MOE/releases/tag/beta-1.12),
+**Download:** get [`vocal-moe-beta-1.13.apk`](https://github.com/11sm11/Vocal-MOE/releases/download/beta-1.13/vocal-moe-beta-1.13.apk)
+from the [latest release](https://github.com/11sm11/Vocal-MOE/releases/tag/beta-1.13),
 open it on the phone and allow installing from your browser or file manager when Android asks.
 Later releases install over it and keep your models and chats. Vocal MOE has its own app id, so it
 installs beside an earlier DarkProof Intelligence build instead of replacing it.

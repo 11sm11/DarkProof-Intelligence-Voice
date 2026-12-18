@@ -73,8 +73,8 @@ android {
         targetSdk 36
         // DarkProof: its own version line; the engine's version is shown apart (Settings). Above
         // upstream's (103 at 0.56.0) so a test phone's earlier build updates in place.
-        versionCode 110
-        versionName 'beta 1.12'
+        versionCode 111
+        versionName 'beta 1.13'
         buildConfigField 'String', 'GIT_SHA', "\"${gitSha}\""
         ndk {
             // The engine ships as prebuilt arm64 binaries staged by build-android.ps1.

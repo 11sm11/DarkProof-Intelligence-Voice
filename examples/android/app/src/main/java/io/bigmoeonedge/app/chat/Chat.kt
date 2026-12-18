@@ -45,6 +45,8 @@ data class ChatUi(
     val ragStatus: RagStatus? = null,
     /** Per-turn RAG citation metadata keyed by chat item id for UI deep-linking. */
     val turnCitations: Map<String, List<ChunkCitation>> = emptyMap(),
+    /** Vocal MOE: the + menu's "Include documents" switch. Off, a message never searches the indexed documents. */
+    val includeDocuments: Boolean = false,
 ) {
     /** The system prompt the person set: the open conversation's, else the new chat's. */
     val system get() = open?.system ?: draftSystem
@@ -165,8 +167,11 @@ object Chat {
 
     fun newConversation() {
         // A system prompt is the conversation's own: a new chat starts without one, as llama.cpp's web UI does.
-        _state.update { it.copy(open = null, items = emptyList(), error = null, errorCode = "", draftSystem = "", prefill = null, ragStatus = null) }
+        _state.update { it.copy(open = null, items = emptyList(), error = null, errorCode = "", draftSystem = "", prefill = null, ragStatus = null, includeDocuments = false) }
     }
+
+    /** Vocal MOE: the + menu's "Include documents" switch. Indexed documents stay saved either way. */
+    fun setIncludeDocuments(enabled: Boolean) = _state.update { it.copy(includeDocuments = enabled) }
 
     /**
      * The person's own system prompt for the open conversation, or for the new chat until its first
@@ -275,7 +280,7 @@ object Chat {
                     val made = open
                     _state.update { it.copy(open = made, items = emptyList(), draftSystem = "", conversations = listOf(made) + it.conversations.filter { c -> c.id != made.id }) }
                 }
-                val outcome = if (RagEngine.hasIndexedDocuments() && RagEngine.isReady()) {
+                val outcome = if (_state.value.includeDocuments && RagEngine.hasIndexedDocuments() && RagEngine.isReady()) {
                     RagEngine.retrieveAndEmit(prompt, open.id, emitEvent = Engine::dispatchLocalEvent)
                 } else {
                     null

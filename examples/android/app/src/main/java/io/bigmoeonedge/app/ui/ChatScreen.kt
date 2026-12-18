@@ -916,6 +916,13 @@ private fun Composer() {
                             enabled = !choose && !analyzing,
                             onClick = { more = false; pickFile.launch(FileAttachments.PICKER_TYPES) },
                         )
+                        // Vocal MOE: off (the default), chat never searches the indexed documents; on, it does.
+                        DropdownMenuItem(
+                            text = { Text("Include documents") },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_description), null) },
+                            trailingIcon = { Switch(checked = chat.includeDocuments, onCheckedChange = null) },
+                            onClick = { Chat.setIncludeDocuments(!chat.includeDocuments) },
+                        )
                         if (imageWhy != null) {
                             Text(
                                 imageWhy, style = MaterialTheme.typography.bodySmall, color = tokens.muted,
