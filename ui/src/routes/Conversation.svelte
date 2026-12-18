@@ -20,6 +20,7 @@
   import { CODE_CONTEXT_FULL, CODE_NO_MODEL, errorKey } from '../lib/api';
   import { href } from '../lib/route';
   import { decisions } from '../stores/decisions.svelte';
+  import { voice } from '../stores/voice.svelte';
 
   let log: HTMLElement | undefined = $state();
   let showSystem = $state(false);
@@ -186,6 +187,18 @@
             {#if ctx}<a class="button small" href={ctx.href}>{t('context.raise', { label: ctx.label })}</a>{/if}
           {/if}
           <button type="button" class="ghost small" onclick={() => agent.clearError()}>{t('action.dismiss')}</button>
+        </div>
+      {/if}
+      {#if agent.ragStatus || voice.speaking}
+        <div class="rag-bar small muted" role="status">
+          {#if agent.ragStatus}
+            <span class="rag-text"><Icon name="search" size={13} />{agent.ragStatus}</span>
+          {/if}
+          {#if voice.speaking}
+            <button type="button" class="ghost small" onclick={() => voice.stopSpeaking()}>
+              <Icon name="volume" size={13} />{t('settings.voice.stop')}
+            </button>
+          {/if}
         </div>
       {/if}
       <Composer />

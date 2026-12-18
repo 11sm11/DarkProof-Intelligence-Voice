@@ -41,6 +41,11 @@ own license, reproduced here as those licenses require.
 - ONNX Runtime Android (com.microsoft.onnxruntime:onnxruntime-android), used for on-device
   quantized text embeddings in Vocal MOE's Kotlin RAG module
   (https://github.com/microsoft/onnxruntime). MIT License.
+- PDF.js (pdfjs-dist, an npm dependency in ui/): extracts text and renders scanned PDF pages in
+  Vocal MOE's desktop web UI (https://github.com/mozilla/pdf.js). Apache License 2.0 (the text in
+  LICENSE).
+- ONNX Runtime Web (onnxruntime-web, an npm dependency in ui/): runs quantized text embeddings in
+  Vocal MOE's desktop web UI RAG module (https://github.com/microsoft/onnxruntime). MIT License.
 - The NVIDIA CUDA runtime and cuBLAS (libcudart, libcublas, libcublasLt; cudart64_12, cublas64_12
   and cublasLt64_12 on Windows), in the x86_64 Linux and Windows CUDA packs beside the CUDA
   backend module that links them. Redistributed as the NVIDIA CUDA Toolkit End User License

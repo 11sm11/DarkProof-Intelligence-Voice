@@ -3,6 +3,8 @@
   // providers, graphics backends and updates, every engine tunable a form offers, and Metrics. A link to one parameter (`#/settings/<key>`) opens the engine section on it.
   import AppSettings from '../components/settings/AppSettings.svelte';
   import Appearance from '../components/settings/Appearance.svelte';
+  import Documents from '../components/settings/Documents.svelte';
+  import VoiceSettings from '../components/settings/VoiceSettings.svelte';
   import Backends from '../components/settings/Backends.svelte';
   import EngineSettings from '../components/settings/EngineSettings.svelte';
   import Metrics from '../components/settings/Metrics.svelte';
@@ -55,6 +57,8 @@
         {#if desktopState.present}<Network />{/if}
         <Appearance />
         {#if desktopState.present}<AppSettings />{/if}
+        <Documents />
+        <VoiceSettings />
       {:else if section === 'providers'}
         <Providers />
       {:else if section === 'system'}

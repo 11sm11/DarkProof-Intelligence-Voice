@@ -29,7 +29,7 @@ using namespace bmoe::desktop;
 
 namespace {
 
-constexpr const char * kAppTitle = "BigMoeOnEdge";
+constexpr const char * kAppTitle = "Vocal MOE";
 constexpr int kWindowWidth = 1280;
 constexpr int kWindowHeight = 820;
 // A server that ends on its own is started again, but not forever: a driver that ends it at every

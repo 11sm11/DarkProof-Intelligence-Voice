@@ -24,6 +24,8 @@
   },
   "dependencies": {
     "dompurify": "^3.5.0",
-    "marked": "^18.3.0"
+    "marked": "^18.3.0",
+    "onnxruntime-web": "^1.31.1",
+    "pdfjs-dist": "^6.5.438"
   }
 }

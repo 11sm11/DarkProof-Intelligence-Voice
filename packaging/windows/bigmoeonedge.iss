@@ -1,13 +1,13 @@
-; The per-user Windows installer, built by the release workflow from its staged app folder
-; (bmoe-desktop.exe, bmoe-server.exe, their DLLs and backend modules, the C++ runtime, ui\, catalog\,
-; skills\ when there is one, the licenses). No administrator rights: it installs under the user's
-; local app data and adds a Start-menu entry that starts bmoe-desktop.exe, the app's window, which
-; starts bmoe-server.exe beside it and keeps an icon in the notification area. Settings, models and
-; backend packs stay in the server's data folder (%LOCALAPPDATA%\BigMoeOnEdge), which an uninstall
-; leaves alone. The app's update runs this same installer over the installed copy.
+; The per-user Windows installer for Vocal MOE, built by the Windows release workflow from its
+; staged app folder (bmoe-desktop.exe, bmoe-server.exe, their DLLs and backend modules, the C++
+; runtime, ui\, catalog\, skills\ when there is one, the licenses). No administrator rights: it
+; installs under the user's local app data and adds a Start-menu entry that starts bmoe-desktop.exe,
+; the app's window, which starts bmoe-server.exe beside it and keeps an icon in the notification
+; area. Settings, models and backend packs stay in the server's data folder, which an uninstall
+; leaves alone.
 ;
 ;   ISCC.exe /DAppVersion=0.35.1 /DSourceDir=<staged folder> /DOutputDir=<dir>
-;            /DOutputBaseName=BigMoeOnEdge-<tag>-<target>-setup /DArch=x64compatible|arm64
+;            /DOutputBaseName=Vocal-MOE-<tag>-<target>-setup /DArch=x64compatible|arm64
 ;            packaging\windows\bigmoeonedge.iss
 
 #ifndef AppVersion
@@ -20,24 +20,24 @@
   #define OutputDir "."
 #endif
 #ifndef OutputBaseName
-  #define OutputBaseName "BigMoeOnEdge-setup"
+  #define OutputBaseName "Vocal-MOE-setup"
 #endif
 #ifndef Arch
   #define Arch "x64compatible"
 #endif
 
 [Setup]
-AppId=BigMoeOnEdge
-AppName=BigMoeOnEdge
+AppId=VocalMOE
+AppName=Vocal MOE
 AppVersion={#AppVersion}
-AppVerName=BigMoeOnEdge {#AppVersion}
-AppPublisher=BigMoeOnEdge
-AppPublisherURL=https://github.com/Helldez/BigMoeOnEdge
-AppSupportURL=https://github.com/Helldez/BigMoeOnEdge/issues
+AppVerName=Vocal MOE {#AppVersion}
+AppPublisher=Vocal MOE
+AppPublisherURL=https://github.com/11sm11/Vocal-MOE
+AppSupportURL=https://github.com/11sm11/Vocal-MOE/issues
 PrivilegesRequired=lowest
-DefaultDirName={localappdata}\Programs\BigMoeOnEdge
+DefaultDirName={localappdata}\Programs\Vocal MOE
 DisableDirPage=auto
-DefaultGroupName=BigMoeOnEdge
+DefaultGroupName=Vocal MOE
 DisableProgramGroupPage=yes
 ArchitecturesAllowed={#Arch}
 ArchitecturesInstallIn64BitMode={#Arch}
@@ -45,7 +45,7 @@ LicenseFile={#SourceDir}\LICENSE
 UninstallDisplayIcon={app}\bmoe-desktop.exe
 ; The installer's own icon: the app's (make-icon.py), beside this script.
 SetupIconFile=bigmoeonedge.ico
-UninstallDisplayName=BigMoeOnEdge
+UninstallDisplayName=Vocal MOE
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseName}
 Compression=lzma2/max
@@ -67,8 +67,8 @@ Type: filesandordirs; Name: "{app}\catalog"
 Type: filesandordirs; Name: "{app}\skills"
 
 [Icons]
-Name: "{autoprograms}\BigMoeOnEdge"; Filename: "{app}\bmoe-desktop.exe"; WorkingDir: "{app}"; Comment: "Run mixture-of-experts language models on this machine"
-Name: "{autodesktop}\BigMoeOnEdge"; Filename: "{app}\bmoe-desktop.exe"; WorkingDir: "{app}"; Comment: "Run mixture-of-experts language models on this machine"; Tasks: desktopicon
+Name: "{autoprograms}\Vocal MOE"; Filename: "{app}\bmoe-desktop.exe"; WorkingDir: "{app}"; Comment: "Vocal MOE — private on-device AI with voice and document RAG"
+Name: "{autodesktop}\Vocal MOE"; Filename: "{app}\bmoe-desktop.exe"; WorkingDir: "{app}"; Comment: "Vocal MOE — private on-device AI with voice and document RAG"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\bmoe-desktop.exe"; Description: "Start BigMoeOnEdge now"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\bmoe-desktop.exe"; Description: "Start Vocal MOE now"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent

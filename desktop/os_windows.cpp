@@ -32,8 +32,8 @@ constexpr UINT kTrayMessage = WM_APP + 0x42;
 constexpr UINT_PTR kSubclassId = 0x424d6f45; // "BMoE"
 constexpr UINT kTrayId = 1;
 enum : UINT { kCmdOpen = 1, kCmdRestart = 2, kCmdQuit = 3 };
-constexpr const wchar_t * kTitle = L"BigMoeOnEdge";
-constexpr const wchar_t * kInstanceMutex = L"Local\\BigMoeOnEdge.Desktop";
+constexpr const wchar_t * kTitle = L"Vocal MOE";
+constexpr const wchar_t * kInstanceMutex = L"Local\\VocalMOE.Desktop";
 
 Hooks g_hooks;
 NOTIFYICONDATAW g_nid{};
@@ -73,10 +73,10 @@ void add_tray_icon() {
 
 void tray_menu(HWND hwnd) {
     HMENU m = CreatePopupMenu();
-    AppendMenuW(m, MF_STRING, kCmdOpen, L"Open BigMoeOnEdge");
+    AppendMenuW(m, MF_STRING, kCmdOpen, L"Open Vocal MOE");
     AppendMenuW(m, MF_STRING, kCmdRestart, L"Restart Server");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(m, MF_STRING, kCmdQuit, L"Quit BigMoeOnEdge");
+    AppendMenuW(m, MF_STRING, kCmdQuit, L"Quit Vocal MOE");
     POINT pt;
     GetCursorPos(&pt);
     // The menu closes when the person clicks elsewhere only if the window is foreground first.

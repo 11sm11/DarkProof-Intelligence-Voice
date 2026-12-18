@@ -10,6 +10,10 @@
   import Menu, { type MenuItem } from '../Menu.svelte';
   import AgentChip from './AgentChip.svelte';
   import ImageAttachments from './ImageAttachments.svelte';
+  import FileAttachments from './FileAttachments.svelte';
+  import { formatAttachedDocumentsPrompt, type AttachedDocument } from '../../lib/documentFiles';
+  import { createDictationController, type DictationController } from '../../lib/voice';
+  import { voice } from '../../stores/voice.svelte';
   import WorkspaceChip from './WorkspaceChip.svelte';
   import WorkspacePath from './WorkspacePath.svelte';
   import { BUILTIN_AGENT, MODES, type Mode } from '../../lib/agent';
@@ -26,6 +30,11 @@
   // Images attached to the next message, as data URLs: shown as thumbnails until sent.
   let images = $state<string[]>([]);
   let attachments: ImageAttachments | undefined = $state();
+  let docs = $state<AttachedDocument[]>([]);
+  let fileAttachments: FileAttachments | undefined = $state();
+  let dictation: DictationController | null = null;
+  let listening = $state(false);
+  let dictationBase = '';
   let choose = $state(false);
   let think = $state<boolean | null>(null);
   let area: HTMLTextAreaElement | undefined = $state();
@@ -57,11 +66,15 @@
     ...(local
       ? [{ value: 'image', label: t('composer.image.add'), description: canImage ? t('composer.image.hint') : imageWhyNot, disabled: !canImage }]
       : []),
+    ...(!choose
+      ? [{ value: 'file', label: t('composer.file.add'), description: t('composer.file.hint') }]
+      : []),
     ...(local && localReady ? [{ value: 'choose', label: t('choose.toggle'), description: t('choose.hint'), on: choose }] : []),
   ]);
   function extra(v: string): void {
     if (v === 'think') think = !thinking;
     else if (v === 'image') attachments?.pick();
+    else if (v === 'file') fileAttachments?.pick();
     else if (v === 'choose') choose = !choose;
   }
   // A finger has no Enter key to learn about: the placeholder says so only where there is a keyboard.
@@ -78,7 +91,7 @@
       !needsFolder &&
       !agent.sending &&
       !agent.running &&
-      (text.trim() !== '' || (images.length > 0 && !choose)) &&
+      (text.trim() !== '' || ((images.length > 0 || docs.length > 0) && !choose)) &&
       (!choose || options.trim() !== ''),
   );
 
@@ -112,16 +125,60 @@
       await decisions.decide(msg.trim(), options);
       return;
     }
+    if (listening) stopDictation();
     text = '';
-    const attached = images;
+    const attachedImages = [...images];
+    const attachedDocs = [...docs];
     images = [];
-    const ok = await agent.send(msg, canThink ? thinking : undefined, attached.length ? attached : undefined);
+    docs = [];
+    const pdfImages = attachedDocs.flatMap((d) => (d.kind === 'images' ? d.images : []));
+    const allImages = [...attachedImages, ...pdfImages];
+    const finalMsg = formatAttachedDocumentsPrompt(attachedDocs, msg);
+    const ok = await agent.send(finalMsg, canThink ? thinking : undefined, allImages.length ? allImages : undefined);
     if (!ok) {
       text = msg;
-      images = attached;
+      images = attachedImages;
+      docs = attachedDocs;
     }
     area?.focus();
   }
+
+  function stopDictation() {
+    dictation?.stop();
+    dictation = null;
+    listening = false;
+    voice.listening = false;
+  }
+
+  function toggleDictation() {
+    if (!voice.sttAvailable) return;
+    if (listening) {
+      stopDictation();
+      return;
+    }
+    dictationBase = text.trim() ? text.trimEnd() + ' ' : '';
+    dictation = createDictationController({
+      onTranscript(finalText, interimText) {
+        if (finalText) dictationBase = (dictationBase + finalText).trimStart();
+        const combined = (dictationBase + (interimText ? (dictationBase && !dictationBase.endsWith(' ') ? ' ' : '') + interimText : '')).trimStart();
+        text = combined;
+      },
+      onError() {
+        stopDictation();
+      },
+      onEnd() {
+        listening = false;
+        voice.listening = false;
+        dictation = null;
+      },
+    });
+    if (dictation.start()) {
+      listening = true;
+      voice.listening = true;
+    }
+  }
+
+  $effect(() => () => stopDictation());
 
   function onKey(e: KeyboardEvent) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -159,6 +216,7 @@
       onpaste={onPaste}
     ></textarea>
     <ImageAttachments bind:this={attachments} bind:images limits={agent.caps.image_limits} />
+    <FileAttachments bind:this={fileAttachments} bind:docs canVision={canImage} />
     {#if choose}
       <label class="visually-hidden" for="composer-options">{t('choose.options')}</label>
       <textarea id="composer-options" class="options" rows="3" placeholder={t('choose.options.placeholder')} bind:value={options}></textarea>
@@ -193,6 +251,18 @@
         {#if canThink && think !== null && think !== thinkDefault}<span class="state">{thinking ? t('composer.think') : t('composer.think.off')}</span>{/if}
       {/if}
       <span class="spacer"></span>
+      <button
+        type="button"
+        class="ghost icon mic"
+        class:listening
+        disabled={!voice.sttAvailable || blocked}
+        aria-pressed={listening}
+        aria-label={listening ? t('composer.voice.stop') : voice.sttAvailable ? t('composer.voice.start') : t('composer.voice.unavailable')}
+        title={listening ? t('composer.voice.stop') : voice.sttAvailable ? t('composer.voice.start') : t('composer.voice.unavailable')}
+        onclick={toggleDictation}
+      >
+        <Icon name="mic" size={16} />
+      </button>
       {#if agent.running}
         <button type="button" class="stop" onclick={() => agent.stop()} title={t('composer.stop')}><Icon name="stop" size={16} /><span class="stop-text">{t('composer.stop')}</span></button>
       {:else}
@@ -276,6 +346,15 @@
     width: 2.5rem;
     min-height: 2.5rem;
     padding: 0;
+  }
+  .mic {
+    width: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0;
+  }
+  .mic.listening {
+    color: var(--danger);
+    border-color: var(--danger);
   }
   .send:disabled {
     opacity: 1;

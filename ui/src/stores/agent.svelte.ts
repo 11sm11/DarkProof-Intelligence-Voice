@@ -24,6 +24,8 @@ import { t } from '../lib/text';
 import { decisions } from './decisions.svelte';
 import { desktopState } from './desktop.svelte';
 import { server } from './server.svelte';
+import { rag } from './rag.svelte';
+import { voice } from './voice.svelte';
 import { href, conversationHref } from '../lib/route';
 
 export type ListState = 'loading' | 'ready' | 'error' | 'unavailable';
@@ -55,6 +57,8 @@ class AgentStore {
   actionError = $state('');
   actionCode = $state('');
   sending = $state(false);
+  /** Quiet status text for on-device RAG retrieval (searching / found N sections). */
+  ragStatus = $state('');
   /** Approvals sent and not answered by an event yet, by item id. */
   answering = $state<Record<string, boolean>>({});
   /** The engine's summary of a local answer (its `done` event) and the context size then, by item id. */
@@ -155,6 +159,7 @@ class AgentStore {
     this.items = [];
     decisions.clear();
     this.currentError = '';
+    this.ragStatus = '';
     this.clearError();
     // A system prompt is the conversation's own: a new one starts without, as llama.cpp's web UI does.
     this.draft = { ...this.draft, system: '', ...draft };
@@ -229,9 +234,20 @@ class AgentStore {
     if ((!body && !images?.length) || this.sending) return false;
     this.sending = true;
     this.clearError();
+    this.ragStatus = '';
     try {
+      let promptToSend = body;
+      if (body) {
+        await rag.init();
+        if (rag.isReady && rag.hasDocuments) {
+          const retrieved = await rag.retrieveForPrompt(body, 4, (s) => {
+            this.ragStatus = s;
+          });
+          promptToSend = retrieved.prompt;
+        }
+      }
       const id = await this.ensure();
-      const r = await agentApi.send(id, body, think, images);
+      const r = await agentApi.send(id, promptToSend, think, images);
       if (id === this.currentId) {
         this.items = upsertItem(this.items, r.item);
         if (this.current) this.current = { ...this.current, state: 'running' };
@@ -365,7 +381,18 @@ class AgentStore {
     Object.assign(this, patch);
     for (const n of notices) {
       if (n.kind === 'approval') void desktopState.notifyIfAway(t('notify.approval.title'), `${this.titleOf(n.conversation)}: ${n.what}`);
-      else void desktopState.notifyIfAway(n.failed ? t('notify.failed.title') : t('notify.done.title'), this.titleOf(n.conversation));
+      else {
+        void desktopState.notifyIfAway(n.failed ? t('notify.failed.title') : t('notify.done.title'), this.titleOf(n.conversation));
+        if (!n.failed && n.conversation === this.currentId && voice.ttsEnabled) {
+          for (let i = this.items.length - 1; i >= 0; i--) {
+            const it = this.items[i];
+            if (it.kind === 'assistant' && it.text.trim()) {
+              voice.speak(it.text);
+              break;
+            }
+          }
+        }
+      }
     }
   }
 

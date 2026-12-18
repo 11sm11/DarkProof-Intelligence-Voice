@@ -1,0 +1,150 @@
+# Builds the Windows x64 Vocal MOE desktop installer (.exe via Inno Setup) on windows-2022.
+# Triggered manually via workflow_dispatch (with optional upload to an existing GitHub release)
+# so it never requires upstream secrets such as FEED_SIGNING_KEY.
+name: release-windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag / label used to name the installer (e.g. beta-1.13)"
+        required: true
+      ref:
+        description: "Git ref (branch or tag) to build; defaults to the workflow's ref"
+        required: false
+        default: ""
+      upload_to_release:
+        description: "Upload the built .exe installer to the matching GitHub release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    steps:
+      - name: Validate tag
+        id: tag
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          case "$INPUT_TAG" in
+            ''|*[!A-Za-z0-9._-]*) echo "not a plain tag name: '$INPUT_TAG'"; exit 1 ;;
+          esac
+          echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
+          echo "ref=$INPUT_REF" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tag.outputs.ref }}
+          submodules: recursive
+
+      - name: Install the Vulkan SDK (Windows)
+        shell: pwsh
+        run: |
+          $v = "1.4.357.0"
+          $url = "https://sdk.lunarg.com/sdk/download/$v/windows/vulkansdk-windows-X64-$v.exe"
+          $sha = "81f474711e9042f4cd22b31b2f7a8870db2e428b21586fb43dd80150be97310d"
+          curl.exe -fsSL -o $env:RUNNER_TEMP/VulkanSDK-Installer.exe $url
+          $got = (Get-FileHash -Algorithm SHA256 "$env:RUNNER_TEMP\VulkanSDK-Installer.exe").Hash.ToLower()
+          if ($got -ne $sha) { throw "Vulkan SDK installer SHA-256 $got, expected $sha" }
+          & "$env:RUNNER_TEMP\VulkanSDK-Installer.exe" --accept-licenses --default-answer --confirm-command install
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$v"
+          Add-Content $env:GITHUB_PATH "C:\VulkanSDK\$v\bin"
+
+      - name: Set up MSVC x64 environment
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" x64 >nul && set" | ForEach-Object {
+            if ($_ -match '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') { Add-Content $env:GITHUB_ENV "$($matches[1])=$($matches[2])" }
+          }
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Build and verify the web UI
+        shell: bash
+        run: cd ui && npm ci && npm run check && npm test && npm run build
+
+      - name: Configure & build Vocal MOE desktop (Windows x64)
+        shell: bash
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBMOE_BUILD_TESTS=OFF \
+            -DGGML_OPENMP=OFF \
+            -DLLAMA_CURL=OFF \
+            -DGGML_VULKAN=ON
+          cmake --build build --config Release -j --target bmoe-cli bmoe-server bmoe-server-assets bmoe-desktop
+
+      - name: Stage desktop folder
+        id: pkg
+        shell: bash
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          WB=build/bin/Release; [ -d "$WB" ] || WB=build/bin
+          DESK="vocal-moe-desktop-$TAG-windows-x86_64"
+          mkdir -p "$DESK"
+          cp "$WB/bmoe-server.exe" "$WB/bmoe-desktop.exe" "$WB"/*.dll "$DESK/"
+          VS="$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products "*" -property installationPath)"
+          CRT="$(ls -d "$(cygpath -u "$VS")"/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | sort | tail -1)"
+          cp "$CRT"/msvcp140*.dll "$CRT"/vcruntime140*.dll "$DESK/"
+          for d in msvcp140.dll vcruntime140.dll vcruntime140_1.dll; do
+            [ -f "$DESK/$d" ] || { echo "missing C++ runtime DLL: $d"; exit 1; }
+          done
+          ls "$DESK" | grep -q 'ggml-cpu' || { echo "no CPU backend module in $DESK"; exit 1; }
+          ls "$DESK" | grep -q 'ggml-vulkan' || { echo "no Vulkan backend module in $DESK"; exit 1; }
+          cp -r "$WB/ui" "$WB/catalog" "$DESK/"
+          if [ -d "$WB/skills" ]; then cp -r "$WB/skills" "$DESK/"; fi
+          cp LICENSE THIRD_PARTY_LICENSES "$DESK/"
+          echo "desk=$DESK" >> "$GITHUB_OUTPUT"
+
+      - name: Build Windows installer (Inno Setup)
+        id: iscc
+        shell: pwsh
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          DESK: ${{ steps.pkg.outputs.desk }}
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "no Inno Setup at $iscc" }
+          $version = (& "$env:DESK\bmoe-server.exe" --version | Select-Object -First 1).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "unexpected server version '$version'" }
+          $base = "Vocal-MOE-$env:TAG-windows-x86_64-setup"
+          & $iscc /Q "/DAppVersion=$version" "/DSourceDir=$((Resolve-Path $env:DESK).Path)" "/DOutputDir=$PWD" `
+            "/DOutputBaseName=$base" "/DArch=x64compatible" packaging\windows\bigmoeonedge.iss
+          if ($LASTEXITCODE) { throw "ISCC failed ($LASTEXITCODE)" }
+          $exe = "$base.exe"
+          Get-ChildItem $exe | Format-Table Name, Length
+          "exe=$exe" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Smoke test binaries
+        shell: bash
+        run: |
+          WB=build/bin/Release; [ -d "$WB" ] || WB=build/bin
+          "$WB/bmoe-cli.exe" --version
+          "$WB/bmoe-server.exe" --version
+          "$WB/bmoe-desktop.exe" --version
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: vocal-moe-windows-x64-${{ steps.tag.outputs.tag }}
+          path: ${{ steps.iscc.outputs.exe }}
+          if-no-files-found: error
+
+      - name: Attach installer to GitHub release
+        if: inputs.upload_to_release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          EXE: ${{ steps.iscc.outputs.exe }}
+        run: gh release upload "$TAG" "$EXE" --clobber
