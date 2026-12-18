@@ -38,6 +38,9 @@ own license, reproduced here as those licenses require.
 - PdfBox-Android 2.0.27.0 (com.tom-roush:pdfbox-android, a Gradle dependency, unmodified): reads
   the text of a PDF attached in Vocal MOE's Android chat. A port of Apache PDFBox
   (https://github.com/TomRoush/PdfBox-Android). Apache License 2.0 (the text in LICENSE).
+- ONNX Runtime Android (com.microsoft.onnxruntime:onnxruntime-android), used for on-device
+  quantized text embeddings in Vocal MOE's Kotlin RAG module
+  (https://github.com/microsoft/onnxruntime). MIT License.
 - The NVIDIA CUDA runtime and cuBLAS (libcudart, libcublas, libcublasLt; cudart64_12, cublas64_12
   and cublasLt64_12 on Windows), in the x86_64 Linux and Windows CUDA packs beside the CUDA
   backend module that links them. Redistributed as the NVIDIA CUDA Toolkit End User License

@@ -6,6 +6,10 @@ import io.bigmoeonedge.app.data.ConversationStore
 import io.bigmoeonedge.app.engine.ApiException
 import io.bigmoeonedge.app.engine.Engine
 import io.bigmoeonedge.app.engine.catching
+import io.bigmoeonedge.app.rag.ChunkCitation
+import io.bigmoeonedge.app.rag.RagEngine
+import io.bigmoeonedge.app.rag.RagEvents
+import io.bigmoeonedge.app.rag.RagStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +41,10 @@ data class ChatUi(
     val draftSystem: String = "",
     /** How far the open conversation's round is through reading its prompt, until its answer starts. */
     val prefill: Prefill? = null,
+    /** Current on-device RAG retrieval status from the SSE stream ("searching..." / "found N..."). */
+    val ragStatus: RagStatus? = null,
+    /** Per-turn RAG citation metadata keyed by chat item id for UI deep-linking. */
+    val turnCitations: Map<String, List<ChunkCitation>> = emptyMap(),
 ) {
     /** The system prompt the person set: the open conversation's, else the new chat's. */
     val system get() = open?.system ?: draftSystem
@@ -62,6 +70,7 @@ object Chat {
 
     fun init(ctx: Context) {
         appContext = ctx.applicationContext
+        RagEngine.init(ctx)
     }
 
     /** The folder the app's own conversations were kept in before the server held them. */
@@ -89,16 +98,26 @@ object Chat {
                     conversations = list,
                     open = if (s.open?.id == id && row != null) s.open!!.copy(title = row.title, state = row.state, updated = row.updated) else s.open,
                     prefill = if (ended) null else s.prefill,
+                    ragStatus = if (ended) null else s.ragStatus,
                 )
             }
             "item", "delta" -> _state.update { s ->
                 // Something of the round shows: what was read is behind it.
                 val mine = s.open?.id == data.optString("conversation")
                 val shows = event == "delta" || data.optJSONObject("item")?.optString("kind") != ChatItem.KIND_USER
-                s.copy(items = ItemReducer.apply(s.open?.id, s.items, event, data), prefill = if (mine && shows) null else s.prefill)
+                s.copy(
+                    items = ItemReducer.apply(s.open?.id, s.items, event, data),
+                    prefill = if (mine && shows) null else s.prefill,
+                    ragStatus = if (mine && shows) null else s.ragStatus,
+                )
             }
             "prefill" -> _state.update { s ->
                 if (s.open?.id != data.optString("conversation")) s else s.copy(prefill = Prefill.of(data))
+            }
+            RagEvents.EVENT_RAG_STATUS -> _state.update { s ->
+                val convId = data.optString("conversation")
+                if (convId.isNotEmpty() && s.open != null && s.open.id != convId) s
+                else s.copy(ragStatus = RagEvents.parseStatus(data))
             }
         }
     }
@@ -146,7 +165,7 @@ object Chat {
 
     fun newConversation() {
         // A system prompt is the conversation's own: a new chat starts without one, as llama.cpp's web UI does.
-        _state.update { it.copy(open = null, items = emptyList(), error = null, errorCode = "", draftSystem = "", prefill = null) }
+        _state.update { it.copy(open = null, items = emptyList(), error = null, errorCode = "", draftSystem = "", prefill = null, ragStatus = null) }
     }
 
     /**
@@ -256,8 +275,23 @@ object Chat {
                     val made = open
                     _state.update { it.copy(open = made, items = emptyList(), draftSystem = "", conversations = listOf(made) + it.conversations.filter { c -> c.id != made.id }) }
                 }
-                val r = api.sendMessage(open.id, prompt, images, think)
-                r.optJSONObject("item")?.let { o -> _state.update { it.copy(items = ItemReducer.upsert(it.items, ChatItem.of(o))) } }
+                val outcome = if (RagEngine.hasIndexedDocuments() && RagEngine.isReady()) {
+                    RagEngine.retrieveAndEmit(prompt, open.id, emitEvent = Engine::dispatchLocalEvent)
+                } else {
+                    null
+                }
+                val finalPrompt = outcome?.splicedPrompt ?: prompt
+                val r = api.sendMessage(open.id, finalPrompt, images, think)
+                r.optJSONObject("item")?.let { o ->
+                    val item = ChatItem.of(o)
+                    val cites = outcome?.citations.orEmpty()
+                    _state.update {
+                        it.copy(
+                            items = ItemReducer.upsert(it.items, item),
+                            turnCitations = if (cites.isNotEmpty()) it.turnCitations + (item.id to cites) else it.turnCitations,
+                        )
+                    }
+                }
                 _state.update { it.copy(sending = false) }
                 onDone(true)
             } catch (t: Throwable) {

@@ -59,6 +59,7 @@ import io.bigmoeonedge.app.chat.ImageShrink
 import io.bigmoeonedge.app.chat.ItemReducer
 import io.bigmoeonedge.app.chat.ConversationStatus
 import io.bigmoeonedge.app.chat.Prefill
+import io.bigmoeonedge.app.rag.RagStatus
 import io.bigmoeonedge.app.text.Words
 import io.bigmoeonedge.app.engine.ApiException
 import io.bigmoeonedge.app.engine.Decide
@@ -403,7 +404,7 @@ private fun Transcript(modifier: Modifier, nav: ChatNav) {
                 )
             }
             if (working || chat.sending) {
-                item(key = "working") { WaitingRow(chat.sending, chat.prefill) }
+                item(key = "working") { WaitingRow(chat.sending, chat.prefill, chat.ragStatus) }
                 heavy?.let { h -> item(key = "heavy") { LargeModelNote(h) } }
             }
             decision?.let { d -> item(key = "decision") { DecisionCard(d, nav.openModels) } }
@@ -1033,7 +1034,7 @@ private fun readUpTo(input: InputStream, limit: Long): ByteArray {
  * figure: what a person needs on a long read is to see it move (the web UI's `Waiting`).
  */
 @Composable
-private fun WaitingRow(sending: Boolean, prefill: Prefill?) {
+private fun WaitingRow(sending: Boolean, prefill: Prefill?, ragStatus: RagStatus? = null) {
     val engine by Engine.state.collectAsStateWithLifecycle()
     val loading = engine.info?.state.let { it == "loading" || it == "planning" }
     val reading = prefill?.reading == true
@@ -1053,6 +1054,7 @@ private fun WaitingRow(sending: Boolean, prefill: Prefill?) {
             // read, then the wait for the first word.
             val words = when {
                 loading -> Words.t("buddy.loading")
+                ragStatus != null -> ragStatus.message
                 sending -> Words.t("waiting.sending")
                 reading -> if (long) Words.t("waiting.readingLong") else Words.t("waiting.reading")
                 else -> Words.t("buddy.thinking")

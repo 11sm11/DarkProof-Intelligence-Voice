@@ -769,6 +769,9 @@ object Engine {
         if (_state.value.params != null) refreshParams()
     }
 
+    /** Dispatches a local SSE status event (e.g. RAG retrieval status) through the shared stream handler. */
+    fun dispatchLocalEvent(ev: SseEvent) = onEvent(ev)
+
     private fun onEvent(ev: SseEvent) {
         val o = runCatching { JSONObject(ev.data) }.getOrNull() ?: return
         when (ev.event) {
@@ -839,7 +842,7 @@ object Engine {
                 _state.update { it.copy(planProgress = p, starts = if (p != null && it.planProgress == null) it.starts + 1 else it.starts) }
             }
             // The conversations travel on the same stream (docs/agent.md).
-            "conversation", "item", "delta", "prefill" -> Chat.onEvent(ev.event, o)
+            "conversation", "item", "delta", "prefill", "rag_status" -> Chat.onEvent(ev.event, o)
             else -> {} // downloads are the app's own, not the server's
         }
     }

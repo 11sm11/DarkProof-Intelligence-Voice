@@ -59,6 +59,7 @@ private const val LOOK_SECTION = " appearance"
 private const val TOOLS_SECTION = " tools" // DarkProof
 private const val IMAGES_SECTION = " images" // DarkProof
 private const val VOICE_SECTION = " voice" // DarkProof voice: Input/Output Audio
+private const val DOCUMENTS_SECTION = " documents" // Vocal MOE: on-device RAG documents
 private const val ADVANCED_SECTION = " advanced"
 private const val YOURS_SECTION = " yours"
 private fun advancedCard(group: String) = " advanced:$group"
@@ -266,6 +267,9 @@ fun SettingsScreen(
             FoldCard(Words.t("settings.thisApp"), appOpen, onToggle = { openCards = openCards + (APP_SECTION to !appOpen) }) {
                 AppSettings(engine.serverUp)
             }
+            // Vocal MOE: the on-device RAG documents and the embedding model they are indexed with.
+            val documentsOpen = openCards[DOCUMENTS_SECTION] == true
+            DocumentsSection(documentsOpen) { openCards = openCards + (DOCUMENTS_SECTION to !documentsOpen) }
             // Always here, on every front-end: a switch elsewhere hid it, and the person could not find it (#465).
             BmoeCard(Modifier.clickable(onClick = onOpenMetrics), padding = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
